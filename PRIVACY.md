@@ -1,0 +1,32 @@
+# ARAH privacy policy
+
+ARAH is a personal navigation app for Malaysia. This page says what it collects and why. Last updated 19 December 2026.
+
+## What stays on your phone
+- Your recent searches, Home, Work and Saved places are kept on your phone.
+- Your location is used live to show you on the map, give directions and warn you about cameras and reports. ARAH does not keep a history of where you have been.
+
+## What is sent to other services
+- **Mapbox** (maps, search, routes, traffic): your position or the place you search for, so it can draw the map and work out routes.
+- **Open-Meteo** (weather): your rough position, to get the weather there.
+- **OpenStreetMap / Overpass and Wikimedia** (place info, speed cameras, photos): the area you are looking at.
+- **Firebase (Google)**: used for road reports and for sign-in, described below.
+
+## Road reports
+When you send a report (police, accident, pothole and so on), ARAH stores the report type, its location and the time, with a random anonymous ID. Other ARAH users can see it for a short time and vote on it. No name, phone number or email is attached.
+
+## Google sign-in (optional)
+You can use ARAH as a guest. If you sign in with Google, ARAH stores your email and your Home, Work, recent searches and Saved places in your private area of Firebase, only so they follow you to your other phones. Other users cannot read them. Sign out in Settings, Account, to stop syncing.
+
+## What ARAH does not do
+- No ads, no selling or sharing your data, no contact list, no phone number, no payment details.
+- ARAH does not read your messages or files.
+
+## Analytics
+Firebase may collect basic app-usage and crash statistics, which do not include your name or exact trips.
+
+## Deleting your data
+To delete your synced data or any report you sent, open an issue on this GitHub page and say which account or approximate time and place, and it will be removed.
+
+## Changes
+If this policy changes, the new version will be posted on this page.
