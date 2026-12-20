@@ -8,6 +8,7 @@ ARAH is a personal navigation app for Malaysia. This page says what it collects 
 
 ## What is sent to other services
 - **Mapbox** (maps, search, routes, traffic): your position or the place you search for, so it can draw the map and work out routes.
+- **OpenStreetMap Photon** (photon.komoot.io, address search): only when other searches find no good match for a street address, the words you typed and your rough position are sent so it can find the house or street. No account or ID is sent.
 - **Open-Meteo** (weather): your rough position, to get the weather there.
 - **OpenStreetMap / Overpass and Wikimedia** (place info, speed cameras, photos): the area you are looking at.
 - **Firebase (Google)**: used for road reports and for sign-in, described below.
