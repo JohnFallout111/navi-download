@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ARAH">
+<meta name="theme-color" content="#111318">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>ARAH</title>
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css" rel="stylesheet">
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js"></script>
+<style>
+:root{--bg:#111318;--card:#1E222B;--line:#2E3442;--text:#F1F5F9;--sub:#94A3B8;--blue:#38BDF8;--red:#F87171;--top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+#map{position:absolute;inset:0}
+.mapboxgl-ctrl-logo,.mapboxgl-ctrl-attrib{display:none!important}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+#bar{position:absolute;left:10px;right:10px;top:calc(var(--top) + 10px);z-index:5}
+#box{display:flex;align-items:center;background:var(--card);border-radius:14px;box-shadow:0 2px 10px #0008;padding:0 12px}
+#q{flex:1;background:none;border:0;outline:0;color:var(--text);font-size:17px;padding:14px 6px;min-width:0}
+#q::placeholder{color:var(--sub)}
+#clr{display:none;padding:6px;color:var(--sub);font-size:18px}
+#sugg{margin-top:6px;background:var(--card);border-radius:14px;box-shadow:0 2px 10px #0008;max-height:62vh;overflow:auto;display:none}
+.row{padding:11px 14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;cursor:pointer}
+.row:last-child{border:0}
+.row b{display:block;font-size:16px;font-weight:600}
+.row small{color:var(--sub);font-size:13px}
+.row .d{margin-left:auto;color:var(--sub);font-size:13px;white-space:nowrap;padding-left:8px}
+.chips{display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.chip{background:#2A303C;border-radius:16px;padding:7px 14px;font-size:14px}
+#fabs{position:absolute;right:10px;bottom:calc(var(--bot) + 190px);z-index:4;display:flex;flex-direction:column;gap:10px}
+.fab{width:48px;height:48px;border-radius:24px;background:var(--card);box-shadow:0 2px 10px #0008;font-size:22px;display:flex;align-items:center;justify-content:center}
+#sheet{position:absolute;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-radius:20px 20px 0 0;padding:14px 16px calc(var(--bot) + 14px);box-shadow:0 -2px 14px #0009;display:none;max-height:60vh;overflow:auto}
+#sheet h2{margin:0 0 2px;font-size:20px}
+#sheet .sub{color:var(--sub);font-size:14px;margin-bottom:12px}
+.btn{background:var(--blue);color:#06202e;font-weight:700;border-radius:12px;padding:13px 18px;font-size:16px}
+.btn.alt{background:#2A303C;color:var(--text)}
+.btn.red{background:var(--red);color:#2b0606}
+.card{border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+.card.sel{border-color:var(--blue);background:#16222c}
+.card .t{font-size:20px;font-weight:700}
+.card .m{color:var(--sub);font-size:13px}
+.card .tag{font-size:12px;margin-left:6px;color:var(--blue)}
+#nav{position:absolute;left:10px;right:10px;top:calc(var(--top) + 10px);z-index:7;background:#0B5CAD;border-radius:16px;padding:12px 14px;display:none;box-shadow:0 2px 12px #000a}
+#nav .big{font-size:30px;font-weight:800}
+#nav .ins{font-size:17px;margin-top:2px}
+#nav .then{font-size:13px;opacity:.8;margin-top:4px}
+#panel{position:absolute;left:0;right:0;bottom:0;z-index:7;background:var(--card);border-radius:20px 20px 0 0;padding:12px 16px calc(var(--bot) + 12px);display:none;align-items:center;gap:12px;box-shadow:0 -2px 14px #0009}
+#panel .eta{flex:1}
+#panel .eta b{font-size:24px}
+#panel .eta small{display:block;color:var(--sub);font-size:13px}
+#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 120px);background:#000c;border-radius:20px;padding:9px 16px;z-index:9;font-size:14px;display:none;max-width:90%;text-align:center}
+#install{position:absolute;left:10px;right:10px;bottom:calc(var(--bot) + 10px);z-index:8;background:var(--card);border-radius:16px;padding:14px;display:none;box-shadow:0 2px 14px #000a;font-size:15px;line-height:1.4}
+.pin{width:22px;height:22px;border-radius:11px;background:#EF4444;border:3px solid #fff;box-shadow:0 1px 6px #0009}
+.me{width:20px;height:20px;border-radius:10px;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px #2563eb44}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="bar">
+  <div id="box"><span>🔍</span><input id="q" placeholder="Search places or addresses" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="clr">✕</button></div>
+  <div id="sugg"></div>
+</div>
+
+<div id="fabs"><button class="fab" id="loc" aria-label="My location">◎</button></div>
+
+<div id="sheet"></div>
+
+<div id="nav"><div class="big" id="navDist"></div><div class="ins" id="navIns"></div><div class="then" id="navThen"></div></div>
+<div id="panel"><div class="eta"><b id="pEta"></b><small id="pSub"></small></div><button class="btn alt" id="mute">🔊</button><button class="btn red" id="endBtn">End</button></div>
+<div id="toast"></div>
+<div id="install">To use ARAH like an app: tap the <b>Share</b> button in Safari, then <b>Add to Home Screen</b>. <button class="btn alt" id="instX" style="margin-top:8px;padding:8px 14px">OK</button></div>
+
+<script>
+// ---------- setup ----------
+const TOKEN = 'pk.eyJ1Ijoid2Vld29vMTIzMTIzIiwiYSI6ImNteG5oNG5heTA1MWoyeXBwNGxhYWQzYjIifQ.MYmd7QgscSYjyDKVFrKGGA';
+mapboxgl.accessToken = TOKEN;
+const $ = id => document.getElementById(id);
+const isNight = () => { const h = new Date().getHours(); return h < 7 || h >= 19; };
+const STYLE = () => isNight() ? 'mapbox://styles/mapbox/navigation-night-v1' : 'mapbox://styles/mapbox/navigation-day-v1';
+const KL = [101.6869, 3.139];
+const map = new mapboxgl.Map({ container: 'map', style: STYLE(), center: KL, zoom: 11, maxBounds: [[94, -1.5], [120, 9]], attributionControl: false, pitchWithRotate: false, dragRotate: true });
+
+let me = null;          // {lng,lat,speed,heading}
+let meMarker = null, destMarker = null;
+let dest = null;        // {name,address,lng,lat}
+let routes = [], selRoute = 0;
+let nav = null;         // active navigation state
+let muted = false;
+let wakeLock = null;
+
+function toast(t, ms = 2800) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', ms); }
+function fmtDist(m) { return m < 950 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km'; }
+function fmtDur(s) { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
+function hav(a, b) { const R = 6371000, r = Math.PI / 180, dLa = (b[1] - a[1]) * r, dLo = (b[0] - a[0]) * r; const x = Math.sin(dLa / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// ---------- location ----------
+function setMe(p) {
+  const c = p.coords;
+  me = { lng: c.longitude, lat: c.latitude, speed: c.speed, heading: c.heading, acc: c.accuracy };
+  if (!meMarker) { const el = document.createElement('div'); el.className = 'me'; meMarker = new mapboxgl.Marker({ element: el }).setLngLat([me.lng, me.lat]).addTo(map); }
+  else meMarker.setLngLat([me.lng, me.lat]);
+  if (nav) onNavFix();
+}
+let firstFix = true;
+function startGps() {
+  if (!navigator.geolocation) { toast('This browser has no location.'); return; }
+  navigator.geolocation.watchPosition(p => { setMe(p); if (firstFix) { firstFix = false; if (!nav && !dest) map.easeTo({ center: [me.lng, me.lat], zoom: 14 }); } },
+    e => toast(e.code === 1 ? 'Location is off. Allow it in Settings > Privacy > Location Services > Safari/ARAH.' : 'Waiting for GPS...', 5000),
+    { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+}
+$('loc').onclick = () => { if (me) map.easeTo({ center: [me.lng, me.lat], zoom: Math.max(map.getZoom(), 15) }); else { startGps(); toast('Finding you...'); } };
+
+// ---------- search (same ideas as the Android app) ----------
+const WORDS = "aeon pavilion sunway pyramid lagoon velocity mydin giant tesco lotus econsave speedmart watsons guardian caring ikea daiso uniqlo popular jaya grocer village midvalley megamall utama klcc suria curve gardens tropicana paradigm ioi citymall setia alam empire subang parade sentral bukit bintang jalil mines cheras leisure mall plaza complex kompleks hospital klinik pasar borong stesen terminal lapangan terbang airport klia mcdonalds starbucks kfc pizza domino dominos secret recipe texas chicken marrybrown nandos burger petronas shell petron caltex bhpetrol mesra setel restoran restaurant kopitiam mamak tealive mixue jalan lebuh lorong taman bandar kampung seksyen persiaran lebuhraya kuala lumpur selangor petaling shah klang kajang rawang serdang puchong putrajaya cyberjaya sepang gombak ampang bangsar damansara kepong sentul setapak wangsa maju kerinchi penang georgetown butterworth bayan lepas gurney johor bahru melaka malacca ipoh seremban kuantan terengganu kelantan kedah perlis sabah sarawak kuching kinabalu langkawi genting highlands cameron maluri karpal singh universiti politeknik sekolah masjid surau stadium tapah sungai buloh batu caves datuk sulaiman".split(' ');
+const norm = s => s.toLowerCase().replace(/æ/g, 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const toks = s => norm(s).split(' ').filter(Boolean);
+function dl(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 0; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) { const c = a[i - 1] === b[j - 1] ? 0 : 1; d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); } return d[a.length][b.length]; }
+function correct(q) { const t = toks(q); if (!t.length) return q; return t.map(w => { if (w.length < 4 || /\d/.test(w) || WORDS.some(x => x.startsWith(w))) return w; const mx = w.length >= 7 ? 2 : 1; let best = null, bd = 9; for (const x of WORDS) { if (Math.abs(x.length - w.length) > mx) continue; const d = dl(w, x); if (d >= 1 && d <= mx && d < bd) { bd = d; best = x; } } return best || w; }).join(' '); }
+function tier(name, addr, q) { const qt = toks(q); if (!qt.length) return 0; const nw = toks(name), aw = toks(name + ' ' + (addr || '')); const all = qt.every(t => aw.some(x => x.startsWith(t))); if (all && nw[0] && nw[0].startsWith(qt[0])) return 0; if (all) return 1; if (qt.some(t => nw.some(x => x.startsWith(t)))) return 2; return 3; }
+
+const session = Math.random().toString(36).slice(2) + Date.now();
+async function jget(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); }
+const prox = () => { const p = me ? [me.lng, me.lat] : (() => { const c = map.getCenter(); return [c.lng, c.lat]; })(); return p[0].toFixed(5) + ',' + p[1].toFixed(5); };
+
+async function mbSuggest(q) {
+  const j = await jget(`https://api.mapbox.com/search/searchbox/v1/suggest?q=${encodeURIComponent(q)}&access_token=${TOKEN}&session_token=${session}&country=my&language=en&limit=10&proximity=${prox()}&types=poi,address,street,neighborhood,locality,place`);
+  return (j.suggestions || []).map(s => ({ name: s.name, address: s.full_address || s.place_formatted || '', id: s.mapbox_id, dist: s.distance }));
+}
+async function mbGeocode(q) {
+  const j = await jget(`https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(q)}&access_token=${TOKEN}&country=my&limit=6&types=address,street,neighborhood,locality&proximity=${prox()}`);
+  return (j.features || []).map(f => ({ name: f.properties.name_preferred || f.properties.name, address: f.properties.place_formatted || '', lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }));
+}
+async function photon(q) {
+  const [lo, la] = prox().split(',').map(Number);
+  const j = await jget(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lat=${la}&lon=${lo}`);
+  return (j.features || []).filter(f => f.properties.countrycode === 'MY').map(f => { const p = f.properties; const name = p.housenumber && p.street ? p.housenumber + ', ' + p.street : (p.name || p.street || ''); const addr = [p.district || p.suburb, p.city || p.county, p.state].filter(Boolean).join(', '); return { name, address: addr, lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }; }).filter(x => x.name);
+}
+function withDist(list) { if (!me) return list; for (const s of list) if (s.lng != null && s.dist == null) s.dist = hav([me.lng, me.lat], [s.lng, s.lat]); return list; }
+
+let searchSeq = 0;
+async function search(raw) {
+  const seq = ++searchSeq; const q = raw.trim(); if (!q) { renderSugg(recents(), true); return; }
+  const fixed = correct(q);
+  let res = await mbSuggest(fixed).catch(() => []);
+  if (!res.length && fixed !== q) res = await mbSuggest(q).catch(() => []);
+  if (seq !== searchSeq) return;
+  const rank = a => a.map((s, i) => ({ s, t: tier(s.name, s.address, fixed), i })).sort((x, y) => x.t - y.t || (x.s.dist ?? 1e9) - (y.s.dist ?? 1e9) || x.i - y.i);
+  let ranked = rank(res); render(ranked.map(x => x.s));
+  const best = ranked.length ? ranked[0].t : 3;
+  if (best > 0 && toks(fixed).length >= 2) {   // looks like a street address: also ask the address databases
+    const extra = (await Promise.all([mbGeocode(fixed).catch(() => []), photon(fixed).catch(() => [])])).flat();
+    if (seq !== searchSeq) return;
+    const all = withDist(res.concat(extra)); const seen = new Set();
+    ranked = rank(all).filter(x => { const k = norm(x.s.name + x.s.address); if (seen.has(k)) return false; seen.add(k); return true; });
+    const top = Math.max(ranked.length ? ranked[0].t : 2, 2); render(ranked.filter(x => x.t <= top).map(x => x.s));
+  }
+}
+function render(list) { renderSugg(list, false); }
+function renderSugg(list, isRecent) {
+  const box = $('sugg'); if (!list.length) { box.style.display = 'none'; return; }
+  box.innerHTML = '';
+  if (isRecent) { const c = document.createElement('div'); c.className = 'chips'; for (const k of ['home', 'work']) { const p = JSON.parse(localStorage.getItem('arah_' + k) || 'null'); const b = document.createElement('button'); b.className = 'chip'; b.textContent = (k === 'home' ? '🏠 Home' : '💼 Work') + (p ? '' : ' (set)'); b.onclick = () => p ? pick(p) : toast('Pick a place, then tap Set as ' + k); c.appendChild(b); } box.appendChild(c); }
+  for (const s of list) {
+    const r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = `<span>${isRecent ? '🕘' : '📍'}</span><div><b>${esc(s.name)}</b><small>${esc(s.address)}</small></div>` + (s.dist != null ? `<span class="d">${fmtDist(s.dist)}</span>` : '');
+    r.onclick = () => pick(s); box.appendChild(r);
+  }
+  box.style.display = 'block';
+}
+const recents = () => JSON.parse(localStorage.getItem('arah_recents') || '[]');
+function addRecent(p) { const l = recents().filter(x => !(x.name === p.name && x.address === p.address)); l.unshift({ name: p.name, address: p.address, lng: p.lng, lat: p.lat }); localStorage.setItem('arah_recents', JSON.stringify(l.slice(0, 30))); }
+
+async function pick(s) {
+  $('sugg').style.display = 'none'; $('q').blur();
+  if (s.lng == null) {
+    try { const j = await jget(`https://api.mapbox.com/search/searchbox/v1/retrieve/${encodeURIComponent(s.id)}?access_token=${TOKEN}&session_token=${session}`); const f = j.features[0]; s = { ...s, lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], address: f.properties.full_address || f.properties.place_formatted || s.address }; }
+    catch (e) { toast('Could not open that place. Try again.'); return; }
+  }
+  setDest(s); addRecent(s); $('q').value = s.name; $('clr').style.display = 'block';
+}
+let tmr; $('q').addEventListener('input', e => { $('clr').style.display = e.target.value ? 'block' : 'none'; clearTimeout(tmr); tmr = setTimeout(() => search(e.target.value), 220); });
+$('q').addEventListener('focus', () => { if (!$('q').value) renderSugg(recents(), true); else search($('q').value); });
+$('clr').onclick = () => { $('q').value = ''; $('clr').style.display = 'none'; clearRoutes(); dest = null; if (destMarker) { destMarker.remove(); destMarker = null; } $('sheet').style.display = 'none'; $('sugg').style.display = 'none'; };
+map.on('click', () => { $('sugg').style.display = 'none'; $('q').blur(); });
+
+// ---------- destination and routes ----------
+function setDest(p) {
+  dest = p; clearRoutes();
+  if (destMarker) destMarker.remove();
+  const el = document.createElement('div'); el.className = 'pin';
+  destMarker = new mapboxgl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map);
+  map.flyTo({ center: [p.lng, p.lat], zoom: 15 });
+  const sh = $('sheet'); sh.style.display = 'block';
+  sh.innerHTML = `<h2>${esc(p.name)}</h2><div class="sub">${esc(p.address)}</div><div style="display:flex;gap:8px"><button class="btn" id="goDir" style="flex:1">Directions</button><button class="btn alt" id="setH">🏠</button><button class="btn alt" id="setW">💼</button></div>`;
+  $('goDir').onclick = getRoutes;
+  $('setH').onclick = () => { localStorage.setItem('arah_home', JSON.stringify(p)); toast('Saved as Home'); };
+  $('setW').onclick = () => { localStorage.setItem('arah_work', JSON.stringify(p)); toast('Saved as Work'); };
+}
+const COLORS = ['#38BDF8', '#64748B', '#64748B'];
+function clearRoutes() {
+  routes = [];
+  for (let i = 0; i < 3; i++) { if (map.getLayer('r' + i)) map.removeLayer('r' + i); if (map.getLayer('rc' + i)) map.removeLayer('rc' + i); if (map.getSource('r' + i)) map.removeSource('r' + i); }
+}
+async function getRoutes() {
+  if (!me) { startGps(); toast('Waiting for your location...'); if (!me) return; }
+  const sh = $('sheet'); sh.innerHTML = '<div class="sub">Finding routes...</div>';
+  try {
+    const j = await jget(`https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${me.lng},${me.lat};${dest.lng},${dest.lat}?alternatives=true&geometries=geojson&overview=full&steps=true&language=en&voice_instructions=false&banner_instructions=false&access_token=${TOKEN}`);
+    routes = (j.routes || []).slice(0, 3);
+  } catch (e) { sh.innerHTML = '<div class="sub">Could not get routes. Check your internet and try again.</div><button class="btn" id="retry">Try again</button>'; $('retry').onclick = getRoutes; return; }
+  if (!routes.length) { sh.innerHTML = '<div class="sub">No route found.</div>'; return; }
+  selRoute = 0; drawRoutes(); showRouteSheet();
+  const b = new mapboxgl.LngLatBounds(); for (const c of routes[0].geometry.coordinates) b.extend(c);
+  map.fitBounds(b, { padding: { top: 120, bottom: 300, left: 40, right: 40 } });
+}
+function drawRoutes() {
+  clearRoutes0();
+  const order = routes.map((_, i) => i).sort((a, b) => (a === selRoute) - (b === selRoute));
+  for (const i of order) {
+    map.addSource('r' + i, { type: 'geojson', data: { type: 'Feature', geometry: routes[i].geometry } });
+    const sel = i === selRoute;
+    map.addLayer({ id: 'rc' + i, type: 'line', source: 'r' + i, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': sel ? 10 : 7, 'line-opacity': .9 } });
+    map.addLayer({ id: 'r' + i, type: 'line', source: 'r' + i, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': sel ? '#2563EB' : '#94A3B8', 'line-width': sel ? 7 : 4.5 } });
+  }
+}
+for (let i = 0; i < 3; i++) map.on('click', 'r' + i, () => { if (!nav && routes[i]) { selRoute = i; drawRoutes(); showRouteSheet(); } });
+function clearRoutes0() { for (let i = 0; i < 3; i++) { if (map.getLayer('r' + i)) map.removeLayer('r' + i); if (map.getLayer('rc' + i)) map.removeLayer('rc' + i); if (map.getSource('r' + i)) map.removeSource('r' + i); } }
+function showRouteSheet() {
+  const sh = $('sheet'); const fast = Math.min(...routes.map(r => r.duration));
+  sh.innerHTML = `<h2 style="font-size:17px">To ${esc(dest.name)}</h2>` + routes.map((r, i) => {
+    const arr = new Date(Date.now() + r.duration * 1000); const hh = arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const diff = Math.round((r.duration - fast) / 60);
+    return `<div class="card ${i === selRoute ? 'sel' : ''}" data-i="${i}"><div style="flex:1"><div class="t">${fmtDur(r.duration)}<span class="tag">${i === 0 ? 'Fastest' : (diff > 0 ? diff + ' min slower' : '')}</span></div><div class="m">${fmtDist(r.distance)} · arrive ${hh}${r.legs?.[0]?.summary ? ' · via ' + esc(r.legs[0].summary) : ''}</div></div>${i === selRoute ? '<button class="btn go">Go</button>' : ''}</div>`;
+  }).join('') + '<div class="m" style="color:var(--sub);font-size:12px">Toll prices are not shown in this web version yet.</div>';
+  sh.querySelectorAll('.card').forEach(c => c.onclick = () => { selRoute = +c.dataset.i; drawRoutes(); showRouteSheet(); });
+  const g = sh.querySelector('.go'); if (g) g.onclick = e => { e.stopPropagation(); startNav(); };
+}
+
+// ---------- navigation ----------
+function speak(t) {
+  if (muted || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; u.rate = 1; speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+async function startNav() {
+  const r = routes[selRoute];
+  const steps = r.legs.flatMap(l => l.steps);
+  nav = { route: r, steps, idx: 0, said: {}, off: 0, lastReroute: 0, geom: r.geometry.coordinates, startedAt: Date.now() };
+  $('sheet').style.display = 'none'; $('bar').style.display = 'none'; $('fabs').style.display = 'none'; $('nav').style.display = 'block'; $('panel').style.display = 'flex';
+  clearRoutes0(); drawRoutes(); selRoute = selRoute;
+  if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }   // unlocks voice on iPhone
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) { }
+  map.easeTo({ pitch: 55, zoom: 17, duration: 800 });
+  speak('Starting navigation. ' + (steps[0]?.maneuver.instruction || ''));
+  onNavFix(true);
+  toast('Keep ARAH open and the screen on. iPhone Safari stops GPS and voice when the screen locks.', 6000);
+}
+function endNav() {
+  nav = null; speechSynthesis?.cancel(); try { wakeLock?.release(); } catch (e) { }
+  $('nav').style.display = 'none'; $('panel').style.display = 'none'; $('bar').style.display = 'block'; $('fabs').style.display = 'flex';
+  map.easeTo({ pitch: 0, bearing: 0, zoom: 14, duration: 600 }); clearRoutes(); dest = null; if (destMarker) { destMarker.remove(); destMarker = null; } $('q').value = ''; $('clr').style.display = 'none';
+}
+$('endBtn').onclick = () => { if (confirm('End this trip?')) endNav(); };
+$('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; if (muted) speechSynthesis?.cancel(); };
+
+function segDist(p, a, b) { const k = Math.cos(p[1] * Math.PI / 180) * 111320, h = 110540; const ax = (a[0] - p[0]) * k, ay = (a[1] - p[1]) * h, bx = (b[0] - p[0]) * k, by = (b[1] - p[1]) * h; const dx = bx - ax, dy = by - ay; const L = dx * dx + dy * dy; let t = L ? -(ax * dx + ay * dy) / L : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(ax + t * dx, ay + t * dy); }
+function offRouteDist(p) { const g = nav.geom; let best = 1e9; const from = nav.nearIdx || 0; for (let i = Math.max(0, from - 5); i < g.length - 1; i++) { const d = segDist(p, g[i], g[i + 1]); if (d < best) { best = d; nav.nearIdx = i; } if (best < 15 && i - from > 60) break; } return best; }
+
+function onNavFix(force) {
+  if (!nav || !me) return;
+  const p = [me.lng, me.lat];
+  // follow camera
+  const hd = me.heading != null && !isNaN(me.heading) && (me.speed || 0) > 1.5 ? me.heading : map.getBearing();
+  map.easeTo({ center: p, bearing: hd, duration: 900, easing: t => t, offset: [0, 140] });
+  // advance step
+  while (nav.idx < nav.steps.length - 1) { const nxt = nav.steps[nav.idx + 1].maneuver.location; if (hav(p, nxt) < 28) nav.idx++; else break; }
+  const step = nav.steps[nav.idx], next = nav.steps[nav.idx + 1];
+  const arrive = nav.idx >= nav.steps.length - 1;
+  const target = arrive ? nav.geom[nav.geom.length - 1] : next.maneuver.location;
+  const dTurn = hav(p, target);
+  // remaining distance and time (proportional)
+  let rem = dTurn; for (let i = nav.idx + 1; i < nav.steps.length; i++) rem += nav.steps[i].distance; rem = Math.max(0, rem - (arrive ? 0 : nav.steps[nav.idx + 1].distance * 0));
+  const frac = Math.min(1, rem / Math.max(1, nav.route.distance)); const remSec = nav.route.duration * frac;
+  // banner
+  const m = arrive ? null : next.maneuver;
+  $('navDist').textContent = arrive ? fmtDist(dTurn) : fmtDist(dTurn);
+  $('navIns').textContent = arrive ? 'Arrive at ' + (dest?.name || 'destination') : (m.instruction || '');
+  $('navThen').textContent = nav.steps[nav.idx + 2] ? 'Then: ' + nav.steps[nav.idx + 2].maneuver.instruction : '';
+  const arr = new Date(Date.now() + remSec * 1000);
+  $('pEta').textContent = arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); $('pSub').textContent = fmtDur(remSec) + ' · ' + fmtDist(rem);
+  // voice
+  const key = nav.idx;
+  const say = (tag, text) => { const k = key + tag; if (!nav.said[k]) { nav.said[k] = 1; speak(text); } };
+  const road = arrive ? '' : (next.name ? ' onto ' + next.name : '');
+  if (arrive) { if (dTurn < 40) { speak('You have arrived.'); setTimeout(endNav, 3000); nav.said = {}; } }
+  else if (dTurn < 60) say('a', (m.instruction || '').replace(/^/, ''));
+  else if (dTurn < 330) say('b', 'In ' + Math.round(dTurn / 50) * 50 + ' metres, ' + (m.instruction || '').toLowerCase());
+  else if (dTurn < 1100 && step.distance > 1500) say('c', 'In one kilometre, ' + (m.instruction || '').toLowerCase());
+  // off route
+  const off = offRouteDist(p);
+  if (off > 55) { nav.off++; if (nav.off >= 4 && Date.now() - nav.lastReroute > 10000) reroute(); } else nav.off = 0;
+}
+async function reroute() {
+  nav.lastReroute = Date.now(); nav.off = 0; toast('Finding a new route...');
+  try {
+    const j = await jget(`https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${me.lng},${me.lat};${dest.lng},${dest.lat}?alternatives=false&geometries=geojson&overview=full&steps=true&language=en&access_token=${TOKEN}`);
+    const r = j.routes[0]; if (!r) return;
+    routes = [r]; selRoute = 0; nav.route = r; nav.steps = r.legs.flatMap(l => l.steps); nav.idx = 0; nav.said = {}; nav.geom = r.geometry.coordinates; nav.nearIdx = 0; drawRoutes(); speak('New route.');
+  } catch (e) { }
+}
+
+// ---------- start ----------
+map.on('style.load', () => { if (routes.length) drawRoutes(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+if (!standalone && /iphone|ipad/i.test(navigator.userAgent) && !localStorage.getItem('arah_installSeen')) { $('install').style.display = 'block'; }
+$('instX').onclick = () => { $('install').style.display = 'none'; localStorage.setItem('arah_installSeen', 1); };
+setInterval(() => { if (!nav) { const want = STYLE(); if (map.getStyle()?.name && want.includes('night') !== /night/i.test(map.getStyle().name)) map.setStyle(want); } }, 600000);
+startGps();
+</script>
+</body>
+</html>
