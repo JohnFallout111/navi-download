@@ -58,6 +58,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #install{position:absolute;left:10px;right:10px;bottom:calc(var(--bot) + 10px);z-index:8;background:var(--card);border-radius:16px;padding:14px;display:none;box-shadow:0 2px 14px #000a;font-size:15px;line-height:1.4}
 .pin{width:22px;height:22px;border-radius:11px;background:#EF4444;border:3px solid #fff;box-shadow:0 1px 6px #0009}
 .me{width:20px;height:20px;border-radius:10px;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 6px #2563eb44}
+#wx{position:absolute;left:10px;top:calc(var(--top) + 66px);z-index:4;background:var(--card);border-radius:14px;padding:8px 12px;font-size:14px;box-shadow:0 2px 10px #0008;display:none}
+#all{position:absolute;inset:0;z-index:20;background:var(--bg);display:none;flex-direction:column;padding-top:var(--top)}
+#all header{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+#all header b{font-size:18px;flex:1}
+#allList{flex:1;overflow:auto;padding:0 0 calc(var(--bot) + 10px)}
+#alert{position:absolute;left:10px;right:10px;top:calc(var(--top) + 130px);z-index:9;background:#B45309;border-radius:14px;padding:12px 14px;font-weight:700;font-size:17px;display:none;text-align:center}
 </style>
 </head>
 <body>
@@ -70,6 +76,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
 <div id="fabs"><button class="fab" id="loc" aria-label="My location">◎</button></div>
 
+<div id="wx"></div>
+<div id="alert"></div>
+<div id="all"><header><button class="chip" id="allBack">‹ Back</button><b id="allTitle"></b></header><div id="allList"></div></div>
 <div id="sheet"></div>
 
 <div id="nav"><div class="big" id="navDist"></div><div class="ins" id="navIns"></div><div class="then" id="navThen"></div></div>
@@ -107,7 +116,7 @@ function setMe(p) {
   me = { lng: c.longitude, lat: c.latitude, speed: c.speed, heading: c.heading, acc: c.accuracy };
   if (!meMarker) { const el = document.createElement('div'); el.className = 'me'; meMarker = new mapboxgl.Marker({ element: el }).setLngLat([me.lng, me.lat]).addTo(map); }
   else meMarker.setLngLat([me.lng, me.lat]);
-  if (nav) onNavFix();
+  if (nav) onNavFix(); else roamCheck();
 }
 let firstFix = true;
 function startGps() {
@@ -169,6 +178,8 @@ function renderSugg(list, isRecent) {
   const box = $('sugg'); if (!list.length) { box.style.display = 'none'; return; }
   box.innerHTML = '';
   if (isRecent) { const c = document.createElement('div'); c.className = 'chips'; for (const k of ['home', 'work']) { const p = JSON.parse(localStorage.getItem('arah_' + k) || 'null'); const b = document.createElement('button'); b.className = 'chip'; b.textContent = (k === 'home' ? '🏠 Home' : '💼 Work') + (p ? '' : ' (set)'); b.onclick = () => p ? pick(p) : toast('Pick a place, then tap Set as ' + k); c.appendChild(b); } box.appendChild(c); }
+  const qv = $('q').value.trim();
+  if (!isRecent && list.length >= 2 && qv.length >= 2) { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<span>📍</span><div><b>See all “${esc(qv)}” near you</b></div><span class="d">›</span>`; r.onclick = () => showAll(qv); box.appendChild(r); }
   for (const s of list) {
     const r = document.createElement('div'); r.className = 'row';
     r.innerHTML = `<span>${isRecent ? '🕘' : '📍'}</span><div><b>${esc(s.name)}</b><small>${esc(s.address)}</small></div>` + (s.dist != null ? `<span class="d">${fmtDist(s.dist)}</span>` : '');
@@ -185,11 +196,11 @@ async function pick(s) {
     try { const j = await jget(`https://api.mapbox.com/search/searchbox/v1/retrieve/${encodeURIComponent(s.id)}?access_token=${TOKEN}&session_token=${session}`); const f = j.features[0]; s = { ...s, lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], address: f.properties.full_address || f.properties.place_formatted || s.address }; }
     catch (e) { toast('Could not open that place. Try again.'); return; }
   }
-  setDest(s); addRecent(s); $('q').value = s.name; $('clr').style.display = 'block';
+  setDest(s); syncWx(); addRecent(s); $('q').value = s.name; $('clr').style.display = 'block';
 }
 let tmr; $('q').addEventListener('input', e => { $('clr').style.display = e.target.value ? 'block' : 'none'; clearTimeout(tmr); tmr = setTimeout(() => search(e.target.value), 220); });
 $('q').addEventListener('focus', () => { if (!$('q').value) renderSugg(recents(), true); else search($('q').value); });
-$('clr').onclick = () => { $('q').value = ''; $('clr').style.display = 'none'; clearRoutes(); dest = null; if (destMarker) { destMarker.remove(); destMarker = null; } $('sheet').style.display = 'none'; $('sugg').style.display = 'none'; };
+$('clr').onclick = () => { setTimeout(syncWx, 50); $('q').value = ''; $('clr').style.display = 'none'; clearRoutes(); dest = null; if (destMarker) { destMarker.remove(); destMarker = null; } $('sheet').style.display = 'none'; $('sugg').style.display = 'none'; };
 map.on('click', () => { $('sugg').style.display = 'none'; $('q').blur(); });
 
 // ---------- destination and routes ----------
@@ -304,6 +315,7 @@ function onNavFix(force) {
   else if (dTurn < 60) say('a', (m.instruction || '').replace(/^/, ''));
   else if (dTurn < 330) say('b', 'In ' + Math.round(dTurn / 50) * 50 + ' metres, ' + (m.instruction || '').toLowerCase());
   else if (dTurn < 1100 && step.distance > 1500) say('c', 'In one kilometre, ' + (m.instruction || '').toLowerCase());
+  checkAlerts(p, hd === map.getBearing() ? me.heading : hd);
   // off route
   const off = offRouteDist(p);
   if (off > 55) { nav.off++; if (nav.off >= 4 && Date.now() - nav.lastReroute > 10000) reroute(); } else nav.off = 0;
@@ -316,6 +328,114 @@ async function reroute() {
     routes = [r]; selRoute = 0; nav.route = r; nav.steps = r.legs.flatMap(l => l.steps); nav.idx = 0; nav.said = {}; nav.geom = r.geometry.coordinates; nav.nearIdx = 0; drawRoutes(); speak('New route.');
   } catch (e) { }
 }
+
+// ---------- see all near you ----------
+async function fwd(q, near) {
+  const j = await jget(`https://api.mapbox.com/search/searchbox/v1/forward?q=${encodeURIComponent(q)}&access_token=${TOKEN}&country=my&language=en&limit=10&proximity=${near[0].toFixed(5)},${near[1].toFixed(5)}`);
+  return (j.features || []).map(f => ({ name: f.properties.name, address: f.properties.full_address || f.properties.place_formatted || '', lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], id: f.properties.mapbox_id }));
+}
+async function showAll(raw) {
+  $('sugg').style.display = 'none'; $('q').blur();
+  const q = correct(raw); $('all').style.display = 'flex'; $('allTitle').textContent = '“' + raw + '” near you'; $('allList').innerHTML = '<div class="sub" style="padding:16px;color:var(--sub)">Searching...</div>';
+  const c = me ? [me.lng, me.lat] : (() => { const m = map.getCenter(); return [m.lng, m.lat]; })();
+  const pts = [c]; for (const r of [0.06, 0.15, 0.35]) for (let a = 0; a < 8; a++) { const t = a * Math.PI / 4; pts.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]); }
+  const res = (await Promise.all(pts.map(p => fwd(q, p).catch(() => [])))).flat();
+  const seen = new Set(); let items = [];
+  for (const s of res) { const k = s.id || (s.lng.toFixed(4) + s.lat.toFixed(4)); if (seen.has(k)) continue; seen.add(k); s.dist = hav(c, [s.lng, s.lat]); s.t = tier(s.name, s.address, q); items.push(s); }
+  const best = items.length ? Math.min(...items.map(x => x.t)) : 3; items = items.filter(x => x.t <= Math.max(best, 1)).sort((a, b) => a.dist - b.dist);
+  const L = $('allList'); L.innerHTML = '';
+  if (!items.length) { L.innerHTML = '<div style="padding:16px;color:var(--sub)">Nothing found nearby.</div>'; return; }
+  $('allTitle').textContent = '“' + raw + '” near you · ' + items.length;
+  for (const s of items) { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<span>📍</span><div><b>${esc(s.name)}</b><small>${esc(s.address)}</small></div><span class="d">${fmtDist(s.dist)}</span>`; r.onclick = () => { $('all').style.display = 'none'; pick(s); }; L.appendChild(r); }
+}
+$('allBack').onclick = () => { $('all').style.display = 'none'; $('q').focus(); };
+
+// ---------- weather ----------
+const WCODE = c => c === 0 ? '☀️ Clear' : c <= 2 ? '🌤️ Partly cloudy' : c === 3 ? '☁️ Cloudy' : c <= 48 ? '🌫️ Fog' : c <= 57 ? '🌦️ Drizzle' : c <= 67 ? '🌧️ Rain' : c <= 82 ? '🌧️ Showers' : '⛈️ Thunderstorm';
+async function loadWeather() {
+  try { const c = me ? [me.lng, me.lat] : (() => { const m = map.getCenter(); return [m.lng, m.lat]; })();
+    const j = await jget(`https://api.open-meteo.com/v1/forecast?latitude=${c[1].toFixed(4)}&longitude=${c[0].toFixed(4)}&current=temperature_2m,weather_code&timezone=auto`);
+    $('wx').textContent = WCODE(j.current.weather_code) + ' · ' + Math.round(j.current.temperature_2m) + '°C'; $('wx').dataset.ok = 1; syncWx(); } catch (e) { }
+}
+function syncWx() { $('wx').style.display = ($('wx').dataset.ok && !nav && !dest && document.activeElement !== $('q')) ? 'block' : 'none'; }
+$('q').addEventListener('focus', syncWx); $('q').addEventListener('blur', () => setTimeout(syncWx, 200));
+setInterval(loadWeather, 600000); setTimeout(loadWeather, 1500);
+
+// ---------- cameras and reports ----------
+const poiList = [];   // {lng,lat,kind,spoken}
+const KINDS = { cam: { e: 'C', col: '#F59E0B', say: 'Speed camera ahead' }, red: { e: 'R', col: '#EF4444', say: 'Red light camera ahead' } };
+const RTYPES = { POLICE: ['👮', 'Police reported ahead'], ROADBLOCK: ['🚔', 'Police roadblock ahead'], SPEED_CAMERA: ['📸', 'Speed camera ahead'], ACCIDENT: ['💥', 'Accident reported ahead'], JAM: ['🚗', 'Traffic jam ahead'], HAZARD: ['⚠️', 'Hazard ahead'], POTHOLE: ['🕳️', 'Pothole ahead'], SPEED_BUMP: ['〰️', 'Speed bump ahead'], ROADWORK: ['🚧', 'Roadworks ahead'], FLOOD: ['🌊', 'Flooding reported ahead'] };
+let camData = [], repData = [];
+async function overpass(bbox, kind) {
+  const b = bbox.join(','); const q = kind === 'cam'
+    ? `[out:json][timeout:60];(node["highway"="speed_camera"](${b});node["enforcement"="maxspeed"](${b}););out;`
+    : `[out:json][timeout:60];(node["enforcement"="traffic_signals"](${b});node["camera:type"="red_light"](${b}););out;`;
+  const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+  if (!r.ok) throw new Error(r.status); const j = await r.json();
+  return (j.elements || []).filter(e => e.lat != null).map(e => [+e.lon.toFixed(5), +e.lat.toFixed(5), kind]);
+}
+async function loadCameras() {
+  try { const c = JSON.parse(localStorage.getItem('arah_cams') || 'null'); if (c && Date.now() - c.t < 7 * 864e5) { camData = c.d; return; } } catch (e) { }
+  try {
+    const parts = await Promise.all([overpass([1.1, 99.5, 6.8, 104.7], 'cam'), overpass([0.8, 109.4, 7.5, 119.4], 'cam'), overpass([1.1, 99.5, 6.8, 104.7], 'red'), overpass([0.8, 109.4, 7.5, 119.4], 'red')]);
+    const out = [], grid = new Set();
+    for (const p of parts.flat()) { const k = Math.round(p[0] * 600) + ',' + Math.round(p[1] * 600); if (grid.has(k)) continue; grid.add(k); out.push(p); }
+    camData = out; try { localStorage.setItem('arah_cams', JSON.stringify({ t: Date.now(), d: out })); } catch (e) { }
+  } catch (e) { }
+}
+let fbToken = null;
+async function fbAuth() {
+  if (fbToken && fbToken.exp > Date.now()) return fbToken.id;
+  const j = await (await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB_KEY, { method: 'POST', body: JSON.stringify({ returnSecureToken: true }) })).json();
+  if (!j.idToken) throw new Error('auth'); fbToken = { id: j.idToken, exp: Date.now() + 50 * 60000 }; return j.idToken;
+}
+const FB_KEY = 'AIzaSyAnjoCRIv7uC1eKRyGlTO5FI1qXdmWghBs', FB_PROJECT = 'arah-f588e';
+async function loadReports() {
+  try {
+    const tok = await fbAuth();
+    const body = { structuredQuery: { from: [{ collectionId: 'reports' }], where: { fieldFilter: { field: { fieldPath: 'expiresAt' }, op: 'GREATER_THAN', value: { timestampValue: new Date().toISOString() } } }, limit: 500 } };
+    const r = await fetch(`https://firestore.googleapis.com/v1/projects/${FB_PROJECT}/databases/(default)/documents:runQuery`, { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status); const j = await r.json();
+    repData = j.filter(x => x.document).map(x => { const f = x.document.fields; return { type: f.type?.stringValue, lat: f.lat?.doubleValue ?? +f.lat?.integerValue, lng: f.lng?.doubleValue ?? +f.lng?.integerValue, den: +(f.denies?.integerValue || 0) }; }).filter(x => RTYPES[x.type] && !isNaN(x.lat) && x.den < 3);
+  } catch (e) { repData = []; }
+  refreshPois();
+}
+function refreshPois() {
+  poiList.length = 0;
+  for (const c of camData) poiList.push({ lng: c[0], lat: c[1], kind: c[2], say: KINDS[c[2]].say, label: KINDS[c[2]].e, col: KINDS[c[2]].col });
+  for (const r of repData) poiList.push({ lng: r.lng, lat: r.lat, kind: 'rep', say: RTYPES[r.type][1], label: '!', col: '#EF4444' });
+  drawPois();
+}
+function drawPois() {
+  if (!map.isStyleLoaded()) { map.once('idle', drawPois); return; }
+  const fc = { type: 'FeatureCollection', features: poiList.map(p => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lng, p.lat] }, properties: { c: p.col, l: p.label } })) };
+  if (map.getSource('pois')) map.getSource('pois').setData(fc);
+  else {
+    map.addSource('pois', { type: 'geojson', data: fc });
+    map.addLayer({ id: 'pois-c', type: 'circle', source: 'pois', minzoom: 9, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 3, 15, 9], 'circle-color': ['get', 'c'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
+    map.addLayer({ id: 'pois-t', type: 'symbol', source: 'pois', minzoom: 13, layout: { 'text-field': ['get', 'l'], 'text-size': 11, 'text-allow-overlap': true, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'] }, paint: { 'text-color': '#fff' } });
+  }
+}
+map.on('style.load', () => { if (poiList.length) { try { drawPois(); } catch (e) { } } });
+function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 880; g.gain.value = .25; o.start(); setTimeout(() => { o.frequency.value = 1175; }, 180); setTimeout(() => { o.stop(); a.close(); }, 420); } catch (e) { } }
+const alerted = new Map();
+function bearing(a, b) { const r = Math.PI / 180, y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r), x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r); return (Math.atan2(y, x) / r + 360) % 360; }
+function checkAlerts(p, heading) {
+  if (heading == null || isNaN(heading)) return;
+  const now = Date.now();
+  for (const o of poiList) {
+    if (Math.abs(o.lat - p[1]) > 0.008 || Math.abs(o.lng - p[0]) > 0.008) continue;
+    const d = hav(p, [o.lng, o.lat]); if (d > 750 || d < 20) continue;
+    let diff = Math.abs(bearing(p, [o.lng, o.lat]) - heading); if (diff > 180) diff = 360 - diff; if (diff > 40) continue;
+    const k = o.lng + ',' + o.lat; if (alerted.get(k) && now - alerted.get(k) < 600000) continue; alerted.set(k, now);
+    const a = $('alert'); a.textContent = o.say + ' · ' + fmtDist(d); a.style.display = 'block'; clearTimeout(checkAlerts.t); checkAlerts.t = setTimeout(() => a.style.display = 'none', 6000);
+    beep(); setTimeout(() => speak(o.say), 500); return;
+  }
+}
+let roamT = 0;
+function roamCheck() { if (nav || !me || Date.now() - roamT < 3000) return; roamT = Date.now(); if ((me.speed || 0) * 3.6 >= 15) checkAlerts([me.lng, me.lat], me.heading); }
+loadCameras().then(refreshPois); loadReports(); setInterval(loadReports, 60000);
+
 
 // ---------- start ----------
 map.on('style.load', () => { if (routes.length) drawRoutes(); });
