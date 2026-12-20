@@ -494,7 +494,7 @@ async function planTrain(from, to) {
   add(trnSearch(from, to, { chg: 1200 }));
   if (!res.length) return [];
   const best = Math.min(...res.map(r => r.sec)), walkAll = walkSec(hav(from, to));
-  const keep = res.filter(r => r.sec <= best * 1.6 + 600 && r.sec < walkAll * 1.2 + 300).sort((a, b) => a.sec - b.sec).slice(0, 4).map(trnBuild);
+  const keep = res.filter(r => r.sec <= best * 1.6 + 600 && r.sec < walkAll * 1.2 + 300).sort((a, b) => a.sec - b.sec).slice(0, 4).map(trnBuild).sort((a, b) => a.duration - b.duration);
   // real walking routes for the first and last walk
   await Promise.all(keep.map(async r => { try {
     const g = r.geometry.coordinates, L = r.transit; let head = g.slice(0, 2), tail = g.slice(-2), delta = 0;
