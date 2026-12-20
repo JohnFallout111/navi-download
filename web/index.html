@@ -144,6 +144,24 @@ function dl(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i,
 function correct(q) { const t = toks(q); if (!t.length) return q; return t.map(w => { if (w.length < 4 || /\d/.test(w) || WORDS.some(x => x.startsWith(w))) return w; const mx = w.length >= 7 ? 2 : 1; let best = null, bd = 9; for (const x of WORDS) { if (Math.abs(x.length - w.length) > mx) continue; const d = dl(w, x); if (d >= 1 && d <= mx && d < bd) { bd = d; best = x; } } return best || w; }).join(' '); }
 function tier(name, addr, q) { const qt = toks(q); if (!qt.length) return 0; const nw = toks(name), aw = toks(name + ' ' + (addr || '')); const all = qt.every(t => aw.some(x => x.startsWith(t))); if (all && nw[0] && nw[0].startsWith(qt[0])) return 0; if (all) return 1; if (qt.some(t => nw.some(x => x.startsWith(t)))) return 2; return 3; }
 
+// Kinds of place ("coffee", "cafes near me", "train"): list the nearest ones, like Google Maps.
+const FILLER = new Set('near me nearby nearest around closest terdekat dekat the a best good open in my area here'.split(' '));
+const GENERICS = [
+  ['coffee coffees cafe cafes coffeeshop kopi', ['cafe', 'coffee']], ['mrt', ['MRT station']], ['lrt', ['LRT station']], ['ktm komuter erl', ['KTM station']], ['monorail', ['monorail station']],
+  ['train trains station stations stesen transit railway rail metro subway public transport', ['MRT station', 'LRT station', 'KTM station', 'train station', 'monorail station']],
+  ['food restaurant restaurants restoran eat makan lunch dinner breakfast', ['restaurant']], ['petrol fuel gas gasoline pump spbu station stations', ['petrol station']], ['atm', ['ATM']], ['bank banks', ['bank']],
+  ['pharmacy pharmacies farmasi chemist', ['pharmacy']], ['hospital hospitals', ['hospital']], ['clinic clinics klinik', ['clinic', 'klinik']], ['hotel hotels inn', ['hotel']], ['mosque mosques masjid surau', ['masjid']],
+  ['parking carpark', ['parking']], ['toilet toilets restroom washroom', ['public toilet']], ['supermarket supermarkets grocery groceries hypermarket', ['supermarket']], ['mall malls shopping', ['shopping mall']], ['ev charging charger', ['EV charging station']],
+].map(([w, t]) => ({ words: new Set(w.split(' ')), texts: t }));
+function generic(q) { const t = toks(q).filter(x => !FILLER.has(x) && x !== 'shop' && x !== 'shops'); if (!t.length) return null; const h = GENERICS.find(g => t.every(x => g.words.has(x))); return h ? h.texts : null; }
+async function genericSearch(texts, rings) {
+  const c = me ? [me.lng, me.lat] : (() => { const m = map.getCenter(); return [m.lng, m.lat]; })();
+  const pts = [c]; if (rings) for (const r of [0.06, 0.15, 0.35]) for (let a = 0; a < 8; a++) { const t = a * Math.PI / 4; pts.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]); }
+  const res = (await Promise.all(pts.flatMap(p => texts.map(t => fwd(t, p).catch(() => []))))).flat();
+  const seen = new Set(), out = [];
+  for (const s of res) { const k = s.id || (s.lng.toFixed(4) + s.lat.toFixed(4)); if (seen.has(k)) continue; seen.add(k); s.dist = hav(c, [s.lng, s.lat]); out.push(s); }
+  return out.sort((a, b) => a.dist - b.dist);
+}
 const session = Math.random().toString(36).slice(2) + Date.now();
 async function jget(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); }
 const prox = () => { const p = me ? [me.lng, me.lat] : (() => { const c = map.getCenter(); return [c.lng, c.lat]; })(); return p[0].toFixed(5) + ',' + p[1].toFixed(5); };
@@ -167,6 +185,8 @@ let searchSeq = 0;
 async function search(raw) {
   const seq = ++searchSeq; const q = raw.trim(); if (!q) { renderSugg(recents(), true); return; }
   const fixed = correct(q);
+  const gen = generic(fixed);
+  if (gen) { const list = await genericSearch(gen, false); if (seq !== searchSeq) return; if (list.length) { render(list.slice(0, 15)); return; } }
   let res = await mbSuggest(fixed).catch(() => []);
   if (!res.length && fixed !== q) res = await mbSuggest(q).catch(() => []);
   if (seq !== searchSeq) return;
@@ -439,9 +459,10 @@ async function showAll(raw) {
   const q = correct(raw); $('all').style.display = 'flex'; $('allTitle').textContent = '“' + raw + '” near you'; $('allList').innerHTML = '<div class="sub" style="padding:16px;color:var(--sub)">Searching...</div>';
   const c = me ? [me.lng, me.lat] : (() => { const m = map.getCenter(); return [m.lng, m.lat]; })();
   const pts = [c]; for (const r of [0.06, 0.15, 0.35]) for (let a = 0; a < 8; a++) { const t = a * Math.PI / 4; pts.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]); }
-  const res = (await Promise.all(pts.map(p => fwd(q, p).catch(() => [])))).flat();
+  const gen = generic(q);
+  const res = gen ? await genericSearch(gen, true) : (await Promise.all(pts.map(p => fwd(q, p).catch(() => [])))).flat();
   const seen = new Set(); let items = [];
-  for (const s of res) { const k = s.id || (s.lng.toFixed(4) + s.lat.toFixed(4)); if (seen.has(k)) continue; seen.add(k); s.dist = hav(c, [s.lng, s.lat]); s.t = tier(s.name, s.address, q); items.push(s); }
+  for (const s of res) { const k = s.id || (s.lng.toFixed(4) + s.lat.toFixed(4)); if (seen.has(k)) continue; seen.add(k); s.dist = hav(c, [s.lng, s.lat]); s.t = gen ? 0 : tier(s.name, s.address, q); items.push(s); }
   const best = items.length ? Math.min(...items.map(x => x.t)) : 3; items = items.filter(x => x.t <= Math.max(best, 1)).sort((a, b) => a.dist - b.dist);
   const L = $('allList'); L.innerHTML = '';
   if (!items.length) { L.innerHTML = '<div style="padding:16px;color:var(--sub)">Nothing found nearby.</div>'; return; }
