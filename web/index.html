@@ -64,6 +64,13 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #all header b{font-size:18px;flex:1}
 #allList{flex:1;overflow:auto;padding:0 0 calc(var(--bot) + 10px)}
 #alert{position:absolute;left:10px;right:10px;top:calc(var(--top) + 130px);z-index:9;background:#B45309;border-radius:14px;padding:12px 14px;font-weight:700;font-size:17px;display:none;text-align:center}
+#spd{position:absolute;left:10px;bottom:calc(var(--bot) + 90px);z-index:8;display:none;gap:8px;align-items:flex-end}
+#spd div{background:var(--card);border-radius:14px;padding:6px 12px;text-align:center;box-shadow:0 2px 10px #0008}
+#spd b{font-size:26px;display:block;line-height:1}#spd small{font-size:11px;color:var(--sub)}
+#spd .lim{border:4px solid #EF4444;border-radius:50%;width:54px;height:54px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff;color:#111}
+#spd .lim b{font-size:21px}#spd .lim small{color:#555;font-size:9px}
+.bub{background:#fff;color:#111;border-radius:10px;padding:3px 8px;font-size:12px;font-weight:700;box-shadow:0 1px 6px #0007;white-space:nowrap}
+.bub.sel{background:#2563EB;color:#fff}
 </style>
 </head>
 <body>
@@ -82,6 +89,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div id="sheet"></div>
 
 <div id="nav"><div class="big" id="navDist"></div><div class="ins" id="navIns"></div><div class="then" id="navThen"></div></div>
+<div id="spd"><div id="spdCur"><b>0</b><small>km/h</small></div><div class="lim" id="spdLim" style="display:none"><b></b><small>LIMIT</small></div></div>
 <div id="panel"><div class="eta"><b id="pEta"></b><small id="pSub"></small></div><button class="btn alt" id="mute">🔊</button><button class="btn red" id="endBtn">End</button></div>
 <div id="toast"></div>
 <div id="install">To use ARAH like an app: tap the <b>Share</b> button in Safari, then <b>Add to Home Screen</b>. <button class="btn alt" id="instX" style="margin-top:8px;padding:8px 14px">OK</button></div>
@@ -217,15 +225,23 @@ function setDest(p) {
   $('setW').onclick = () => { localStorage.setItem('arah_work', JSON.stringify(p)); toast('Saved as Work'); };
 }
 const COLORS = ['#38BDF8', '#64748B', '#64748B'];
+let bubbles = [];
+function clearBubbles() { bubbles.forEach(b => b.remove()); bubbles = []; }
+function drawBubbles() {
+  clearBubbles(); if (nav || routes.length < 2) return; const fast = Math.min(...routes.map(r => r.duration));
+  routes.forEach((r, i) => { const c = r.geometry.coordinates; const k = c[Math.floor(c.length * (0.3 + 0.2 * i))]; const d = Math.round((r.duration - fast) / 60); const t = tollEstimate(r); const txt = (d > 0 ? d + ' min slower' : 'Fastest') + (t.total ? ' · RM ' + t.total.toFixed(0) : '');
+    const el = document.createElement('div'); el.className = 'bub' + (i === selRoute ? ' sel' : ''); el.textContent = txt; el.onclick = e => { e.stopPropagation(); selRoute = i; drawRoutes(); showRouteSheet(); };
+    bubbles.push(new mapboxgl.Marker({ element: el, offset: [0, -14 - i * 6] }).setLngLat(k).addTo(map)); });
+}
 function clearRoutes() {
-  routes = [];
+  routes = []; clearBubbles();
   for (let i = 0; i < 3; i++) { if (map.getLayer('r' + i)) map.removeLayer('r' + i); if (map.getLayer('rc' + i)) map.removeLayer('rc' + i); if (map.getSource('r' + i)) map.removeSource('r' + i); }
 }
 async function getRoutes() {
   if (!me) { startGps(); toast('Waiting for your location...'); if (!me) return; }
   const sh = $('sheet'); sh.innerHTML = '<div class="sub">Finding routes...</div>';
   try {
-    const j = await jget(`https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${me.lng},${me.lat};${dest.lng},${dest.lat}?alternatives=true&geometries=geojson&overview=full&steps=true&language=en&voice_instructions=false&banner_instructions=false&access_token=${TOKEN}`);
+    const j = await jget(`https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${me.lng},${me.lat};${dest.lng},${dest.lat}?alternatives=true&geometries=geojson&overview=full&steps=true&annotations=maxspeed&language=en&access_token=${TOKEN}`);
     routes = (j.routes || []).slice(0, 3);
   } catch (e) { sh.innerHTML = '<div class="sub">Could not get routes. Check your internet and try again.</div><button class="btn" id="retry">Try again</button>'; $('retry').onclick = getRoutes; return; }
   if (!routes.length) { sh.innerHTML = '<div class="sub">No route found.</div>'; return; }
@@ -234,7 +250,7 @@ async function getRoutes() {
   map.fitBounds(b, { padding: { top: 120, bottom: 300, left: 40, right: 40 } });
 }
 function drawRoutes() {
-  clearRoutes0();
+  clearRoutes0(); drawBubbles();
   const order = routes.map((_, i) => i).sort((a, b) => (a === selRoute) - (b === selRoute));
   for (const i of order) {
     map.addSource('r' + i, { type: 'geojson', data: { type: 'Feature', geometry: routes[i].geometry } });
@@ -245,15 +261,78 @@ function drawRoutes() {
 }
 for (let i = 0; i < 3; i++) map.on('click', 'r' + i, () => { if (!nav && routes[i]) { selRoute = i; drawRoutes(); showRouteSheet(); } });
 function clearRoutes0() { for (let i = 0; i < 3; i++) { if (map.getLayer('r' + i)) map.removeLayer('r' + i); if (map.getLayer('rc' + i)) map.removeLayer('rc' + i); if (map.getSource('r' + i)) map.removeSource('r' + i); } }
+function tollLine(r, i) { const t = tollEstimate(r); if (t.pending) return '<div class="m">Toll: loading prices...</div>'; if (!t.n && !t.lines.length) return '<div class="m">No tolls</div>'; return `<div class="m tl" data-i="${i}" style="color:#FBBF24">Toll RM ${t.total.toFixed(2)}${t.est ? ' ≈' : ''} · details ›</div>`; }
 function showRouteSheet() {
   const sh = $('sheet'); const fast = Math.min(...routes.map(r => r.duration));
   sh.innerHTML = `<h2 style="font-size:17px">To ${esc(dest.name)}</h2>` + routes.map((r, i) => {
     const arr = new Date(Date.now() + r.duration * 1000); const hh = arr.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     const diff = Math.round((r.duration - fast) / 60);
-    return `<div class="card ${i === selRoute ? 'sel' : ''}" data-i="${i}"><div style="flex:1"><div class="t">${fmtDur(r.duration)}<span class="tag">${i === 0 ? 'Fastest' : (diff > 0 ? diff + ' min slower' : '')}</span></div><div class="m">${fmtDist(r.distance)} · arrive ${hh}${r.legs?.[0]?.summary ? ' · via ' + esc(r.legs[0].summary) : ''}</div></div>${i === selRoute ? '<button class="btn go">Go</button>' : ''}</div>`;
+    return `<div class="card ${i === selRoute ? 'sel' : ''}" data-i="${i}"><div style="flex:1"><div class="t">${fmtDur(r.duration)}<span class="tag">${i === 0 ? 'Fastest' : (diff > 0 ? diff + ' min slower' : '')}</span></div><div class="m">${fmtDist(r.distance)} · arrive ${hh}${r.legs?.[0]?.summary ? ' · via ' + esc(r.legs[0].summary) : ''}</div>${tollLine(r, i)}</div>${i === selRoute ? '<button class="btn go">Go</button>' : ''}</div>`;
   }).join('') + '<div class="m" style="color:var(--sub);font-size:12px">Toll prices are not shown in this web version yet.</div>';
   sh.querySelectorAll('.card').forEach(c => c.onclick = () => { selRoute = +c.dataset.i; drawRoutes(); showRouteSheet(); });
+  sh.querySelectorAll('.tl').forEach(e => e.onclick = ev => { ev.stopPropagation(); showTolls(+e.dataset.i); });
   const g = sh.querySelector('.go'); if (g) g.onclick = e => { e.stopPropagation(); startNav(); };
+}
+
+// ---------- tolls (official LLM fares, same data as the Android app, car = class 1) ----------
+let TR = null, TP = [];
+Promise.all([fetch('toll_rates.json').then(r => r.json()), fetch('toll_plazas.json').then(r => r.json())]).then(([a, b]) => {
+  TP = b;
+  TR = { open: a.open.map(o => ({ ...o, keys: o.keys.map(tnorm) })), closed: a.closed.map(n => { const keys = {}; for (const id in n.plazas) keys[id] = n.plazas[id].map(tnorm); const fares = new Map(); for (const f of n.fares) { fares.set(f.from + '|' + f.to, f.rates); fares.set(f.to + '|' + f.from, f.rates); } return { id: n.network, codes: n.codes || [], keys, fares, perKm: n.perKm }; }) };
+  if (routes.length && !nav) { drawBubbles(); showRouteSheet(); }
+}).catch(() => { });
+const tnorm = s => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(plaza|tol|toll|gantry)\b/g, ' ').replace(/\bsg\b/g, 'sungai').replace(/\s+/g, ' ').trim();
+const tpretty = id => id.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+function tollBest(raw, ref) {
+  const n = ' ' + tnorm(raw) + ' '; const refs = new Set((ref || '').toUpperCase().split(/[;,\/ ]+/)); let best = null;
+  const consider = h => { if (!best || h.score > best.score) best = h; };
+  for (const o of TR.open) { const ks = o.keys.filter(k => n.includes(' ' + k + ' ')); if (!ks.length) continue; const k = ks.reduce((a, b) => b.length > a.length ? b : a); consider({ open: o, score: k.length + (refs.has((o.code || '').toUpperCase()) ? 100 : 0) }); }
+  for (const net of TR.closed) {
+    const onNet = net.codes.some(c => refs.has(c.toUpperCase()));
+    for (const id in net.keys) { const ks = net.keys[id].filter(k => n.includes(' ' + k + ' ')); if (!ks.length) continue; const k = ks.reduce((a, b) => b.length > a.length ? b : a); if (!onNet && k.length < 5) continue; consider({ net, id, score: k.length + (onNet ? 100 : 0) }); }
+    if (!best && onNet && net.perKm) consider({ net, id: '~' + tnorm(raw), score: 1 });
+  }
+  return best;
+}
+function routeTollPoints(r) {
+  const pts = [];
+  for (const l of r.legs) for (const st of l.steps) for (const x of (st.intersections || [])) if (x.toll_collection) pts.push({ name: x.toll_collection.name || null, type: x.toll_collection.type || 'toll_booth', loc: x.location, ref: st.ref || null });
+  return pts;
+}
+function tollEstimate(r) {
+  if (r._toll) return r._toll;
+  const pts = routeTollPoints(r); const lines = []; let entry = null, entryLabel = '', entryPt = null, prev = null, lastGeo = null;
+  const guess = 2.5;
+  const closeTrip = (st, label, from, to) => { const km = from && to ? hav(from.loc, to.loc) / 1000 * 1.2 : 0; const rate = st.net.perKm?.[0]; const rm = rate != null && km > 0.5 ? Math.round(km * rate * 10) / 10 : guess; lines.push({ label: '≈ ' + st.net.id + ' from ' + tpretty(tnorm(label)) + ' (estimate)', rm, est: true }); };
+  if (!TR) { return { total: 0, lines: [], pending: pts.length > 0, n: pts.length }; }
+  for (const p of pts) {
+    const pv = prev; prev = p;
+    if (pv && pv.name && pv.name === p.name && hav(pv.loc, p.loc) < 1000) continue;
+    let near = null, nd = 1e9; for (const g of TP) { const d = hav([g.lng, g.lat], p.loc); if (d < nd) { nd = d; near = g; } }
+    if (near && nd < 600) { const key = near.hw + '|' + near.name.replace(/\s*\(.*?\)/g, ''); if (key !== lastGeo) { lines.push({ label: near.hw + ' – ' + near.name, rm: near.rm, est: false }); lastGeo = key; } continue; }
+    lastGeo = null;
+    if (!p.name) { lines.push({ label: '≈ Unnamed toll ' + (p.type === 'toll_gantry' ? 'gantry' : 'booth') + ' (estimate)', rm: guess, est: true }); continue; }
+    const hit = tollBest(p.name, p.ref);
+    if (!hit) { lines.push({ label: '≈ ' + p.name + ' (estimate, not in our price list)', rm: guess, est: true }); continue; }
+    if (hit.open) { const rm = hit.open.rates[0]; if (rm != null) lines.push({ label: hit.open.highway + ' – ' + hit.open.plaza, rm, est: false }); continue; }
+    if (!entry || entry.net !== hit.net) { if (entry) closeTrip(entry, entryLabel, entryPt, p); entry = hit; entryLabel = p.name; entryPt = p; }
+    else {
+      const label = hit.net.id + ': ' + tpretty(entry.id.replace(/^~/, '')) + ' → ' + tpretty(hit.id.replace(/^~/, ''));
+      const rm = hit.net.fares.get(entry.id + '|' + hit.id)?.[0], rate = hit.net.perKm?.[0];
+      if (rm != null) lines.push({ label, rm, est: false });
+      else if (rate != null && entryPt) lines.push({ label: '≈ ' + label, rm: Math.round(hav(entryPt.loc, p.loc) / 1000 * 1.2 * rate * 10) / 10, est: true });
+      entry = null;
+    }
+  }
+  if (entry) closeTrip(entry, entryLabel, entryPt, prev);
+  const total = lines.reduce((a, l) => a + l.rm, 0);
+  const cards = ['AKLEH', 'GUTHRIE', 'BESRAYA', 'NPE', 'LDP', 'SPRINT', 'KESAS', 'SMART', 'MEX', 'DUKE', 'LKSA', 'SILK', 'DASH', 'SUKE', 'SPDH', 'LINKEDUA', 'PLUS', 'PENANG'];
+  return (r._toll = { total, lines, n: pts.length, est: lines.some(l => l.est), pay: "Touch 'n Go · RFID · SmartTAG" });
+}
+function showTolls(i) {
+  const t = tollEstimate(routes[i]); const sh = $('sheet');
+  sh.innerHTML = `<h2 style="font-size:18px">Tolls · RM ${t.total.toFixed(2)}${t.est ? ' (≈)' : ''}</h2>` + (t.lines.length ? t.lines.map(l => `<div class="row" style="cursor:default"><div style="flex:1"><b style="font-size:15px">${esc(l.label)}</b></div><span>RM ${l.rm.toFixed(2)}</span></div>`).join('') : '<div class="sub">No tolls on this route.</div>') + `<div class="sub" style="margin-top:8px">Pay with ${esc(t.pay)}. Car prices (class 1), official LLM fares. ≈ means an estimate.</div><button class="btn alt" id="tBack">Back</button>`;
+  $('tBack').onclick = showRouteSheet;
 }
 
 // ---------- navigation ----------
@@ -264,8 +343,8 @@ function speak(t) {
 async function startNav() {
   const r = routes[selRoute];
   const steps = r.legs.flatMap(l => l.steps);
-  nav = { route: r, steps, idx: 0, said: {}, off: 0, lastReroute: 0, geom: r.geometry.coordinates, startedAt: Date.now() };
-  $('sheet').style.display = 'none'; $('bar').style.display = 'none'; $('fabs').style.display = 'none'; $('nav').style.display = 'block'; $('panel').style.display = 'flex';
+  nav = { ms: r.legs.flatMap(l => l.annotation?.maxspeed || []), route: r, steps, idx: 0, said: {}, off: 0, lastReroute: 0, geom: r.geometry.coordinates, startedAt: Date.now() };
+  clearBubbles(); $('spd').style.display = 'flex'; $('sheet').style.display = 'none'; $('bar').style.display = 'none'; $('fabs').style.display = 'none'; $('nav').style.display = 'block'; $('panel').style.display = 'flex';
   clearRoutes0(); drawRoutes(); selRoute = selRoute;
   if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }   // unlocks voice on iPhone
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) { }
@@ -275,7 +354,7 @@ async function startNav() {
   toast('Keep ARAH open and the screen on. iPhone Safari stops GPS and voice when the screen locks.', 6000);
 }
 function endNav() {
-  nav = null; speechSynthesis?.cancel(); try { wakeLock?.release(); } catch (e) { }
+  nav = null; $('spd').style.display = 'none'; clearBubbles(); speechSynthesis?.cancel(); try { wakeLock?.release(); } catch (e) { }
   $('nav').style.display = 'none'; $('panel').style.display = 'none'; $('bar').style.display = 'block'; $('fabs').style.display = 'flex';
   map.easeTo({ pitch: 0, bearing: 0, zoom: 14, duration: 600 }); clearRoutes(); dest = null; if (destMarker) { destMarker.remove(); destMarker = null; } $('q').value = ''; $('clr').style.display = 'none';
 }
@@ -316,16 +395,37 @@ function onNavFix(force) {
   else if (dTurn < 330) say('b', 'In ' + Math.round(dTurn / 50) * 50 + ' metres, ' + (m.instruction || '').toLowerCase());
   else if (dTurn < 1100 && step.distance > 1500) say('c', 'In one kilometre, ' + (m.instruction || '').toLowerCase());
   checkAlerts(p, hd === map.getBearing() ? me.heading : hd);
+  nav.remSec = remSec;
+  const kmh = me.speed != null && me.speed >= 0 ? Math.round(me.speed * 3.6) : null;
+  $('spdCur').firstElementChild.textContent = kmh ?? '–'; 
+  const lim = limitAt(nav.nearIdx || 0); const lb = $('spdLim');
+  if (lim) { lb.style.display = 'flex'; lb.firstElementChild.textContent = lim; $('spdCur').style.color = kmh != null && kmh > lim + 5 ? '#F87171' : ''; } else lb.style.display = 'none';
   // off route
   const off = offRouteDist(p);
   if (off > 55) { nav.off++; if (nav.off >= 4 && Date.now() - nav.lastReroute > 10000) reroute(); } else nav.off = 0;
 }
+function limitAt(i) { const a = nav.ms; if (!a) return null; const m = a[Math.min(i, a.length - 1)]; return m && typeof m.speed === 'number' ? (m.unit === 'mph' ? Math.round(m.speed * 1.609) : m.speed) : null; }
+function setNavRoute(r) { nav.route = r; nav.steps = r.legs.flatMap(l => l.steps); nav.idx = 0; nav.said = {}; nav.geom = r.geometry.coordinates; nav.nearIdx = 0; nav.ms = r.legs.flatMap(l => l.annotation?.maxspeed || []); routes = [r]; selRoute = 0; drawRoutes(); }
+async function checkFaster() {
+  if (!nav || !me || !dest || Date.now() - nav.lastReroute < 20000) return;
+  try {
+    const j = await jget(`https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${me.lng},${me.lat};${dest.lng},${dest.lat}?alternatives=false&geometries=geojson&overview=full&steps=true&annotations=maxspeed&language=en&access_token=${TOKEN}`);
+    const r = j.routes[0]; if (!r || !nav) return;
+    const save = nav.remSec - r.duration;
+    const similar = hav([me.lng, me.lat], r.geometry.coordinates[Math.min(30, r.geometry.coordinates.length - 1)]) < 1e9;
+    if (save >= 180 && save / nav.remSec >= 0.10 && Date.now() - (nav.lastSwitch || 0) > 300000 && r.legs[0].summary !== nav.route.legs[0]?.summary) {
+      nav.lastSwitch = Date.now(); setNavRoute(r);
+      if (save >= 600 && !nav.fasterSaid) { nav.fasterSaid = true; toast('Found a faster route, saves ' + Math.round(save / 60) + ' min', 6000); speak('Found a faster route. It saves ' + Math.round(save / 60) + ' minutes.'); }
+    }
+  } catch (e) { }
+}
+setInterval(checkFaster, 30000);
 async function reroute() {
   nav.lastReroute = Date.now(); nav.off = 0; toast('Finding a new route...');
   try {
-    const j = await jget(`https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${me.lng},${me.lat};${dest.lng},${dest.lat}?alternatives=false&geometries=geojson&overview=full&steps=true&language=en&access_token=${TOKEN}`);
+    const j = await jget(`https://api.mapbox.com/directions/v5/mapbox/driving-traffic/${me.lng},${me.lat};${dest.lng},${dest.lat}?alternatives=false&geometries=geojson&overview=full&steps=true&annotations=maxspeed&language=en&access_token=${TOKEN}`);
     const r = j.routes[0]; if (!r) return;
-    routes = [r]; selRoute = 0; nav.route = r; nav.steps = r.legs.flatMap(l => l.steps); nav.idx = 0; nav.said = {}; nav.geom = r.geometry.coordinates; nav.nearIdx = 0; drawRoutes(); speak('New route.');
+    setNavRoute(r); speak('New route.');
   } catch (e) { }
 }
 
