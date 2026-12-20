@@ -134,7 +134,7 @@ function setMe(p) {
   me = { lng: c.longitude, lat: c.latitude, speed: c.speed, heading: c.heading, acc: c.accuracy };
   if (!meMarker) { const el = document.createElement('div'); el.className = 'me'; meMarker = new mapboxgl.Marker({ element: el }).setLngLat([me.lng, me.lat]).addTo(map); }
   else meMarker.setLngLat([me.lng, me.lat]);
-  if (nav) onNavFix(); else roamCheck();
+  if (nav) onNavFix(); else if (tg) guideFix(); else roamCheck();
 }
 let firstFix = true;
 function startGps() {
@@ -238,7 +238,7 @@ async function pick(s) {
 }
 let tmr; $('q').addEventListener('input', e => { $('clr').style.display = e.target.value ? 'block' : 'none'; clearTimeout(tmr); tmr = setTimeout(() => search(e.target.value), 220); });
 $('q').addEventListener('focus', () => { if (!$('q').value) renderSugg(recents(), true); else search($('q').value); });
-$('clr').onclick = () => { setTimeout(syncWx, 50); $('q').value = ''; $('clr').style.display = 'none'; clearRoutes(); dest = null; if (destMarker) { destMarker.remove(); destMarker = null; } $('sheet').style.display = 'none'; $('sugg').style.display = 'none'; };
+$('clr').onclick = () => { tg = null; setTimeout(syncWx, 50); $('q').value = ''; $('clr').style.display = 'none'; clearRoutes(); dest = null; if (destMarker) { destMarker.remove(); destMarker = null; } $('sheet').style.display = 'none'; $('sugg').style.display = 'none'; };
 map.on('click', () => { $('sugg').style.display = 'none'; $('q').blur(); });
 
 // ---------- destination and routes ----------
@@ -465,13 +465,13 @@ function headsign(r) { const { adj, stops } = TRN; if (r.path.length < 2) return
 const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 function trnBuild(t) {
   let now = Date.now() + 60000; const legs = [], geo = [];
-  const walk = (a, b, m) => { const sec = walkSec(m); if (m >= 20) legs.push({ walk: true, sec, m: m * DETOUR }); geo.push(a, b); now += sec * 1000; };
-  walk(t.from, [t.f.lng, t.f.lat], t.fm);
+  const walk = (a, b, m, nm) => { const sec = walkSec(m); if (m >= 20) legs.push({ walk: true, sec, m: m * DETOUR, to: b, toName: nm }); geo.push(a, b); now += sec * 1000; };
+  walk(t.from, [t.f.lng, t.f.lat], t.fm, t.f.name);
   for (const p of t.parts) {
     if (p.ride) { now += p.wait * 60000; const dep = new Date(now); now += p.mins * 60000; let m = 0; for (let k = 0; k < p.path.length - 1; k++) m += hav([p.path[k].lng, p.path[k].lat], [p.path[k + 1].lng, p.path[k + 1].lat]);
-      legs.push({ ride: true, name: p.line.short, bus: p.line.kind === 'BUS', color: p.line.color, from: p.path[0].name, to: p.path[p.path.length - 1].name, dep: clock(dep), arr: clock(new Date(now)), stops: p.path.length - 1, head: headsign(p), sec: (p.mins + p.wait) * 60, m });
+      legs.push({ ride: true, name: p.line.short, bus: p.line.kind === 'BUS', color: p.line.color, from: p.path[0].name, to: p.path[p.path.length - 1].name, dep: clock(dep), arr: clock(new Date(now)), stops: p.path.length - 1, head: headsign(p), to2: [p.path[p.path.length - 1].lng, p.path[p.path.length - 1].lat], sec: (p.mins + p.wait) * 60, m });
       p.path.forEach(s => geo.push([s.lng, s.lat])); }
-    else walk([p.a.lng, p.a.lat], [p.b.lng, p.b.lat], p.m);
+    else walk([p.a.lng, p.a.lat], [p.b.lng, p.b.lat], p.m, p.b.name);
   }
   walk([t.e.lng, t.e.lat], t.to, t.em);
   return { duration: t.sec, distance: legs.reduce((a, l) => a + l.m, 0), geometry: { type: 'LineString', coordinates: geo }, transit: legs, legs: [] };
@@ -506,8 +506,43 @@ function showTrainSheet() {
     if (i === selRoute) det = '<div style="margin-top:8px">' + r.transit.map(l => l.walk ? `<div class="stp"><small>Walk ${fmtDur(l.sec)} · ${fmtDist(l.m)}</small></div>` : `<div class="stp"><b>${esc(l.from)}</b> ${l.dep}<small>${esc(l.name)}${l.head ? ' to ' + esc(l.head) : ''} · ${l.stops} stop${l.stops === 1 ? '' : 's'}</small><b>${esc(l.to)}</b> ${l.arr}</div>`).join('') + '</div>';
     return `<div class="tr ${i === selRoute ? 'sel' : ''}" data-i="${i}"><div class="t">${fmtDur(r.duration)} <span class="m" style="font-weight:400">${times}</span></div><div style="margin-top:4px">${badges}</div>${det}</div>`;
   }).join('');
+  sh.insertAdjacentHTML('beforeend', '<div style="text-align:right;margin-top:8px"><button class="btn" id="tgStart">Start</button></div>');
+  $('tgStart').onclick = startGuide;
   bindTabs();
   sh.querySelectorAll('.tr').forEach(c => c.onclick = () => { selRoute = +c.dataset.i; drawRoutes(); showRouteSheet(); });
+}
+
+// ---------- guided train / bus trip ----------
+let tg = null;
+function guideText(l, d, next) {
+  const main = l.walk ? `Walk to ${l.toName || 'your destination'} · ${fmtDist(d)}` : `${l.bus ? '🚌' : '🚆'} ${l.name}${l.head ? ' to ' + l.head : ''}: get off at ${l.to} · ${fmtDist(d)} to go`;
+  const then = next ? (next.walk ? 'Then walk ' + fmtDur(next.sec) : `Then ${next.bus ? '🚌' : '🚆'} ${next.name}${next.head ? ' to ' + next.head : ''} from ${next.from}${next.dep ? ' at ' + next.dep : ''}`) : '';
+  return [main, then];
+}
+function legEnd(l) { return l.walk ? l.to : l.to2; }
+function startGuide() {
+  const r = routes[selRoute]; if (!r?.transit?.length) return;
+  tg = { r, leg: 0, said: {} };
+  $('sheet').style.display = 'none'; $('bar').style.display = 'none'; $('fabs').style.display = 'none'; $('wx').style.display = 'none';
+  $('nav').style.display = 'block'; $('panel').style.display = 'none';
+  if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+  try { navigator.wakeLock?.request('screen').then(w => wakeLock = w).catch(() => { }); } catch (e) { }
+  toast('Keep ARAH open with the screen on. Safari stops GPS and voice when the screen locks.', 6000);
+  guideFix(true);
+}
+function endGuide() { tg = null; speechSynthesis?.cancel(); try { wakeLock?.release(); } catch (e) { } $('nav').style.display = 'none'; $('bar').style.display = 'block'; $('fabs').style.display = 'flex'; $('sheet').style.display = 'block'; showRouteSheet(); }
+function guideFix(first) {
+  if (!tg) return; const legs = tg.r.transit, l = legs[tg.leg]; const p = me ? [me.lng, me.lat] : null;
+  const end = legEnd(l) || [dest.lng, dest.lat]; const d = p ? hav(p, end) : l.m;
+  if (p && d < (l.walk ? 45 : 150) && !first) {
+    if (tg.leg >= legs.length - 1) { speak('You have arrived.'); toast('You have arrived 🎉'); endGuide(); return; }
+    tg.leg++; const n = legs[tg.leg]; const [m1] = guideText(n, n.m, null); speak(m1.replace(' · ', ', ')); return guideFix(true);
+  }
+  const [m, th] = guideText(l, d, legs[tg.leg + 1]);
+  $('navDist').textContent = fmtDist(d); $('navIns').textContent = m; $('navThen').innerHTML = esc(th) + ' <button class="chip" id="tgEnd" style="margin-left:8px">End trip</button>';
+  $('tgEnd').onclick = endGuide;
+  if (first) speak(m.replace(' · ', ', '));
+  if (!l.walk && d < 700 && !tg.said['n' + tg.leg]) { tg.said['n' + tg.leg] = 1; speak('Next stop: get off at ' + l.to); }
 }
 
 // ---------- navigation ----------
