@@ -411,7 +411,8 @@ const trnReady = fetch('transit.json').then(r => r.json()).then(d => {
   const near = stops.map(s => { const out = []; const cy = Math.floor(s.lat / 0.003), cx = Math.floor(s.lng / 0.003);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const o of grid.get((cy + dy) + ',' + (cx + dx)) || []) { if (o === s.i) continue; const m = hav([s.lng, s.lat], [stops[o].lng, stops[o].lat]); if (m <= (s.rail && stops[o].rail ? 350 : 300)) out.push([m, o]); }
     return out.sort((a, b) => a[0] - b[0]).slice(0, 6).map(x => x[1]); });
-  TRN = { lines, stops, adj, ride, rideLine, rideStop, near, n, nStops: stops.length };
+  const tt = {}; if (d.timetable) { const ids = d.timetable.ids; for (const [lid, day, ix, mins] of d.timetable.trips) (tt[lid] = tt[lid] || []).push({ day, ids: ix.map(k => ids[k]), mins }); }
+  TRN = { lines, stops, adj, ride, rideLine, rideStop, near, n, nStops: stops.length, tt };
 }).catch(() => { });
 const WALKV = 1.25, DETOUR = 1.3;
 const walkSec = m => m * DETOUR / WALKV;
@@ -464,17 +465,25 @@ function headsign(r) { const { adj, stops } = TRN; if (r.path.length < 2) return
   return stops[cur].name; }
 const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 function trnBuild(t) {
-  let now = Date.now() + 60000; const legs = [], geo = [];
+  let now = Date.now() + 60000, extra = 0; const legs = [], geo = [];
   const walk = (a, b, m, nm) => { const sec = walkSec(m); if (m >= 20) legs.push({ walk: true, sec, m: m * DETOUR, to: b, toName: nm }); geo.push(a, b); now += sec * 1000; };
   walk(t.from, [t.f.lng, t.f.lat], t.fm, t.f.name);
   for (const p of t.parts) {
-    if (p.ride) { now += p.wait * 60000; const dep = new Date(now); now += p.mins * 60000; let m = 0; for (let k = 0; k < p.path.length - 1; k++) m += hav([p.path[k].lng, p.path[k].lat], [p.path[k + 1].lng, p.path[k + 1].lat]);
+    if (p.ride) {
+      let dep, real = null;
+      if (['KTM', 'ETS'].includes(p.line.kind)) {   // exact KTM times from the official timetable
+        const nd = new Date(now), nowMin = nd.getHours() * 60 + nd.getMinutes() + nd.getSeconds() / 60, wk = [0, 6].includes(nd.getDay()), fi = p.path[0].id, ti = p.path[p.path.length - 1].id;
+        for (const tr of (TRN.tt[p.line.id] || [])) { if (!(tr.day === 'a' || tr.day === (wk ? 'e' : 'd'))) continue; const i = tr.ids.indexOf(fi), j = tr.ids.indexOf(ti); if (i >= 0 && j > i && tr.mins[i] >= nowMin && (!real || tr.mins[i] < real.d)) real = { d: tr.mins[i], a: tr.mins[j], nowMin }; }
+      }
+      if (real) { const midnight = new Date(now); midnight.setHours(0, 0, 0, 0); extra += (real.d - real.nowMin) * 60 - p.wait * 60 + (real.a - real.d) * 60 - p.mins * 60; dep = new Date(midnight.getTime() + real.d * 60000); now = midnight.getTime() + real.a * 60000; }
+      else { now += p.wait * 60000; dep = new Date(now); now += p.mins * 60000; }
+      let m = 0; for (let k = 0; k < p.path.length - 1; k++) m += hav([p.path[k].lng, p.path[k].lat], [p.path[k + 1].lng, p.path[k + 1].lat]);
       legs.push({ ride: true, name: p.line.short, bus: p.line.kind === 'BUS', color: p.line.color, from: p.path[0].name, to: p.path[p.path.length - 1].name, dep: clock(dep), arr: clock(new Date(now)), stops: p.path.length - 1, head: headsign(p), to2: [p.path[p.path.length - 1].lng, p.path[p.path.length - 1].lat], sec: (p.mins + p.wait) * 60, m });
       p.path.forEach(s => geo.push([s.lng, s.lat])); }
     else walk([p.a.lng, p.a.lat], [p.b.lng, p.b.lat], p.m, p.b.name);
   }
   walk([t.e.lng, t.e.lat], t.to, t.em);
-  return { duration: t.sec, distance: legs.reduce((a, l) => a + l.m, 0), geometry: { type: 'LineString', coordinates: geo }, transit: legs, legs: [] };
+  return { duration: t.sec + extra, distance: legs.reduce((a, l) => a + l.m, 0), geometry: { type: 'LineString', coordinates: geo }, transit: legs, legs: [] };
 }
 async function planTrain(from, to) {
   await trnReady; if (!TRN) return [];
