@@ -1,6 +1,6 @@
 # ARAH privacy policy
 
-ARAH is a personal navigation app for Malaysia. This page says what it collects and why. Last updated 19 December 2026.
+ARAH is a personal navigation app for Malaysia. This page says what it collects and why. Last updated 21 December 2026.
 
 ## What stays on your phone
 - Your recent searches, Home, Work and Saved places are kept on your phone.
@@ -19,6 +19,12 @@ When you send a report (police, accident, pothole and so on), ARAH stores the re
 
 ## Google sign-in (optional)
 You can use ARAH as a guest. If you sign in with Google, ARAH stores your email and your Home, Work, recent searches and Saved places in your private area of Firebase, only so they follow you to your other phones. Other users cannot read them. Sign out in Settings, Account, to stop syncing.
+
+## Profile and friends (optional, when signed in)
+If you sign in, you can choose a username and a small profile picture. They are stored in Firebase so friends and party members can see them. You also get a friend number; people who know it can send you a friend request.
+
+## Parties, Rivalry and the intercom (optional)
+When you join a Strider or Rivalry party, the other members can see your name, your live position, speed and time left, and your race results, only while you are in that party. Party data is removed when the party ends. The intercom sends your voice directly from your phone to the other members (it is not recorded or stored by ARAH); Google's public STUN servers help phones find each other. The microphone is used only while you are on the intercom or running the mic test.
 
 ## What ARAH does not do
 - No ads, no selling or sharing your data, no contact list, no phone number, no payment details.
