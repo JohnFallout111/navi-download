@@ -1,0 +1,51 @@
+name: Shop list
+
+# Overture Maps puts out new places about once a month. This looks every Monday and, when there is
+# a newer release, rebuilds ARAH's shop list and replaces the files on the "shops" release.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["overture/tools/**", ".github/workflows/shop-list.yml"]
+
+permissions:
+  contents: write
+
+concurrency: shop-list
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyarrow==27.0.0
+      - name: Is there a newer release?
+        id: check
+        run: |
+          new=$(python overture/tools/fetch_places.py --list | tail -1)
+          old=$(gh release download shops -p shops.json -O - 2>/dev/null | python -c 'import json,sys; print(json.load(sys.stdin)["release"])' || echo none)
+          echo "online: $new, ours: $old"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          if [ "$new" != "$old" ] || [ "${{ github.event_name }}" = push ]; then echo "build=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Build the list
+        if: steps.check.outputs.build == 'yes'
+        run: |
+          python overture/tools/test_build_db.py
+          python overture/tools/fetch_places.py "${{ steps.check.outputs.new }}" places.tsv.gz
+          python overture/tools/build_db.py places.tsv.gz "${{ steps.check.outputs.new }}" out
+      - name: Publish
+        if: steps.check.outputs.build == 'yes'
+        run: |
+          gh release view shops >/dev/null 2>&1 || gh release create shops --latest=false --title "Shop list" --notes "Extra shops for ARAH, refreshed about once a month. The app downloads this by itself. Data: Overture Maps Foundation (overturemaps.org)."
+          # The list first, its name last: the app only fetches when the name changes.
+          gh release upload shops out/my_places.db.gz --clobber
+          gh release upload shops out/shops.json --clobber
