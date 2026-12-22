@@ -38,3 +38,6 @@ To delete your synced data or any report you sent, open an issue on this GitHub 
 
 ## Changes
 If this policy changes, the new version will be posted on this page.
+
+## Live trip sharing (optional)
+If you press "Share live trip", your name, position, route and arrival time are stored in Firebase in scrambled form for up to 8 hours. Only people with your link can read it, because the key to unscramble it is only inside the link. It is deleted when your trip ends.
