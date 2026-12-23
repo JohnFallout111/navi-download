@@ -17,6 +17,13 @@ ARAH is a personal navigation app for Malaysia. This page says what it collects 
 ## Road reports
 When you send a report (police, accident, pothole and so on), ARAH stores the report type, its location and the time, with a random anonymous ID. Other ARAH users can see it for a short time and vote on it. No name, phone number or email is attached.
 
+Road closed reports stay up for 12 hours. Pasar malam reports (with the days and hours you pick) stay up for up to 90 days, and longer if other drivers keep confirming them, because a pasar malam comes back every week.
+
+If you use "Something wrong on the map", the text you write and the location are sent to OpenStreetMap as a public map note. Anyone can read it, it stays public, and ARAH cannot delete it afterwards. Do not write personal details in it.
+
+## Location in the background
+During a trip or while you are in a party, ARAH keeps following your position when you switch to another app or turn the screen off, so it can keep giving directions and update your friends. Android shows an "ARAH is navigating" notification while this is on. It stops when the trip or party ends. ARAH does not track you at any other time and does not keep a history of where you have been.
+
 ## Google sign-in (optional)
 You can use ARAH as a guest. If you sign in with Google, ARAH stores your email and your Home, Work, recent searches and Saved places in your private area of Firebase, only so they follow you to your other phones. Other users cannot read them. Sign out in Settings, Account, to stop syncing.
 
