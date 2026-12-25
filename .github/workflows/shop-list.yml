@@ -46,6 +46,7 @@ jobs:
         if: steps.check.outputs.build == 'yes'
         run: |
           gh release view shops >/dev/null 2>&1 || gh release create shops --latest=false --title "Shop list" --notes "Extra shops for ARAH, refreshed about once a month. The app downloads this by itself. Data: Overture Maps Foundation (overturemaps.org)."
-          # The list first, its name last: the app only fetches when the name changes.
+          # The lists first, their name last: the app only fetches when the name changes.
+          gh release upload shops out/shops.gz --clobber
           gh release upload shops out/my_places.db.gz --clobber
           gh release upload shops out/shops.json --clobber

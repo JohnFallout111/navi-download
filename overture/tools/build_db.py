@@ -1,4 +1,5 @@
-"""Builds the shop list ARAH downloads: my_places.db.gz (SQLite) and shops.json (which release it is).
+"""Builds ARAH's shop list: shops.gz (for ARAH 0.43.0 and later, which also carries a copy inside the app),
+my_places.db.gz (SQLite, for older versions) and shops.json (which release it is).
 Usage: python3 build_db.py places.tsv.gz RELEASE outdir
 
 Tables:
@@ -112,6 +113,35 @@ def load(path):
             if len(a) == 9:
                 out.append(P(a[0], a[1], a[2], float(a[3]), float(a[4]), a[5], a[6], a[7], float(a[8])))
     return out
+
+
+def write_compact(db, release, path):
+    """shops.gz: the same list as my_places.db.gz in a third of the size, because the phone makes the search
+    index itself (ShopListFile.kt in the app reads this). Tab-separated lines, first letter says what:
+      ARAH-SHOPS 1 release | C category (numbered from 0) | M id name keys lat lon
+      S mall name category floor lot lat lon is_new | P lat lon category name addr | END number of P lines
+    Positions are in 1/100000 degree; a P line's are the difference from the P line before it."""
+    cats = {c: i for i, (c,) in enumerate(db.execute("SELECT cat FROM p GROUP BY cat ORDER BY count(*) DESC, cat"))}
+    fixed = lambda deg: round(float(deg) * 1e5)
+    # Neighbours share streets and towns, so sorting by area makes the file much smaller.
+    rows = sorted(db.execute("SELECT lat, lon, cat, name, addr FROM p"),
+                  key=lambda r: (round(float(r[0]) * 50), round(float(r[1]) * 50), r[4], r[3]))
+    with open(path, "wb") as raw, gzip.GzipFile("", "wb", compresslevel=9, fileobj=raw, mtime=0) as f:
+        def line(*fields):
+            f.write(("\t".join(str(x).replace("\t", " ").replace("\n", " ") for x in fields) + "\n").encode())
+        line("ARAH-SHOPS", 1, release)
+        for c in cats:
+            line("C", c)
+        for i, name, keys, lat, lon in db.execute("SELECT id, name, keys, lat, lon FROM malls"):
+            line("M", i, name, keys, fixed(lat), fixed(lon))
+        for m, name, cat, floor, lot, lat, lon, new in db.execute("SELECT * FROM mall_shops"):
+            line("S", m, name, cat, floor, lot, fixed(lat), fixed(lon), new)
+        lat0 = lon0 = 0
+        for lat, lon, cat, name, addr in rows:
+            y, x = fixed(lat), fixed(lon)
+            line("P", y - lat0, x - lon0, cats[cat], name, addr)
+            lat0, lon0 = y, x
+        line("END", len(rows))
 
 
 class Grid:
@@ -231,7 +261,9 @@ def build(tsv, release, outdir):
                        [(c.lastrowid, s.name, s.cat, fl, lot, s.lat, s.lon, int(n)) for s, fl, lot, n in shops])
     db.execute("CREATE INDEX mall_shops_mall ON mall_shops(mall)")
     db.execute("INSERT INTO p(p) VALUES('optimize')")
-    db.commit(); db.execute("VACUUM"); db.close()
+    db.commit(); db.execute("VACUUM")
+    write_compact(db, release, os.path.join(outdir, "shops.gz"))
+    db.close()
     with open(path, "rb") as i, gzip.GzipFile(path + ".gz", "wb", compresslevel=9, mtime=0) as o:
         shutil.copyfileobj(i, o)
     if len(places) < 400_000 or kept < 120:
