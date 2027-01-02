@@ -29,12 +29,20 @@ jobs:
       - name: Build
         run: |
           cd /tmp/w
+          # Typical driving speeds for each Malaysian state (OpenStreetMapSpeeds, MIT). Without them every trip comes out a third too short.
+          curl -sSfL --retry 3 -o /tmp/w/speeds.json https://raw.githubusercontent.com/OpenStreetMapSpeeds/schema/master/default_speeds.json
           # Footpaths are in, for walking routes without internet. Cycle paths are left out to keep the download small.
           valhalla_build_config --mjolnir-tile-dir /tmp/w/tiles --mjolnir-admin /tmp/w/admins.sqlite > c0.json
-          jq 'del(.mjolnir.tile_extract, .mjolnir.traffic_extract) | .mjolnir.include_bicycle=false' c0.json > c.json
+          jq 'del(.mjolnir.tile_extract, .mjolnir.traffic_extract) | .mjolnir.include_bicycle=false | .mjolnir.default_speeds_config="/tmp/w/speeds.json"' c0.json > c.json
           valhalla_build_admins -c c.json map.osm.pbf > log.txt 2>&1 || tail -5 log.txt
           valhalla_build_tiles -c c.json map.osm.pbf >> log.txt 2>&1 || { tail -40 log.txt; exit 1; }
       - run: python roads/pack.py /tmp/w/tiles /tmp/w/out "$(date -u +%F-%H%M)" /tmp/w/info.json
+      - name: Check the trip times
+        run: |
+          code=0; python roads/times.py /tmp/w/c.json /tmp/w/info.json roads/times.json || code=$?
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add roads/times.json && git commit -qm "Road map trip times" && git push -q || true
+          exit $code
       # A new release each time the map changes shape: phones that still read the old one keep working.
       - name: Publish the road map
         if: inputs.publish || contains(github.event.head_commit.message, '[publish roads]')
