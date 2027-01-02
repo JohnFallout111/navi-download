@@ -56,7 +56,7 @@ for n, (a, b) in TRIPS.items():
     res["trips"][n] = {
         "car": ask(plain, a, b, "auto"), "bike_plain": ask(plain, a, b, "motorcycle"),
         "bike_lanes": ask(tuned, a, b, "motorcycle"), "car_on_lane_map": ask(tuned, a, b, "auto"),
-        "bike_lanes_nohighway": ask(tuned, a, b, "motorcycle", {"use_highways": 0.1}),
+        **{f"bike_lanes_h{h}": ask(tuned, a, b, "motorcycle", {"use_highways": h}) for h in (0.1, 0.2, 0.3, 0.4)},
     }
     for k, r in res["trips"][n].items(): print(n, k, {x: r.get(x) for x in ("km", "min", "ms", "lane_km", "lane_speeds", "error")})
 
@@ -93,6 +93,26 @@ for m in ("plain", "lanes"):
     tar = f"{work}/{m}/tiles.tar"
     subprocess.run(["zstd", "-q", "-f", "-10", "-T0", tar, "-o", tar + ".zst"], check=True)
     res["sizes"][m] = {"tar_mb": os.path.getsize(tar) / 1e6, "zstd_mb": os.path.getsize(tar + ".zst") / 1e6, "peninsula_mb": west / 1e6, "borneo_mb": east / 1e6}
+
+
+def near(shape):
+    """Size of only the map pieces a trip passes through, packed: what a phone would fetch before that trip."""
+    t = f"{work}/lanes/tiles"; files = set()
+    for la, lo in decode(shape):
+        for dy in (-.1, 0, .1):        # about 11 km to each side, for missed turns
+            for dx in (-.1, 0, .1):
+                for lv, size, width in ((0, 4, 90), (1, 1, 360), (2, .25, 1440)):
+                    i = int((la + dy + 90) / size) * width + int((lo + dx + 180) / size)
+                    d = f"{i:09d}" if lv == 2 else f"{i:06d}"
+                    f = f"{t}/{lv}/" + "/".join(d[k:k + 3] for k in range(0, len(d), 3)) + ".gph"
+                    if os.path.exists(f): files.add(f)
+    raw = b"".join(open(f, "rb").read() for f in sorted(files))
+    return {"pieces": len(files), "raw_mb": len(raw) / 1e6,
+            "packed_mb": len(subprocess.run(["zstd", "-q", "-10", "-c"], input=raw, capture_output=True, check=True).stdout) / 1e6}
+
+
+res["one_trip"] = {n: near(t["bike_lanes"]["shape"]) for n, t in res["trips"].items()}
+print(res["one_trip"])
 res["peak_memory_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
 json.dump(res, open(out, "w"))
 print(res["sizes"], res["network"], res["missed_turn"], res["peak_memory_mb"])
