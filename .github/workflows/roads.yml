@@ -36,6 +36,8 @@ jobs:
           jq 'del(.mjolnir.tile_extract, .mjolnir.traffic_extract) | .mjolnir.include_bicycle=false | .mjolnir.default_speeds_config="/tmp/w/speeds.json"' c0.json > c.json
           valhalla_build_admins -c c.json map.osm.pbf > log.txt 2>&1 || tail -5 log.txt
           valhalla_build_tiles -c c.json map.osm.pbf >> log.txt 2>&1 || { tail -40 log.txt; exit 1; }
+      - name: Riding speed on motorcycle lanes
+        run: python roads/lane_speed.py /tmp/w/tiles /tmp/w/info.json 60
       - run: python roads/pack.py /tmp/w/tiles /tmp/w/out "$(date -u +%F-%H%M)" /tmp/w/info.json
       - name: Check the trip times
         run: |

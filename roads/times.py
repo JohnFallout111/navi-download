@@ -33,4 +33,5 @@ for name, pts in TRIPS.items():
 ratios = [r["ratio"] for r in res.values() if "ratio" in r]
 res["middle ratio"] = statistics.median(ratios) if ratios else None
 json.dump(res, open(out, "w"), indent=1)
+if any(v != 60 for r in res.values() if isinstance(r, dict) for v in r["lane_speeds"]): sys.exit("A motorcycle lane has the wrong speed")
 if ratios and not .8 <= res["middle ratio"] <= 1.25: sys.exit("Trip times are too far from the public server")
