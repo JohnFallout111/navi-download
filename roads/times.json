@@ -5,11 +5,11 @@
   "server_km": 26.3,
   "server_min": 36.3,
   "ratio": 1.11,
-  "bike_km": 26.6,
-  "bike_min": 48.4,
-  "lane_km": 4.7,
+  "bike_km": 25.4,
+  "bike_min": 37.3,
+  "lane_km": 16.0,
   "lane_speeds": [
-   25
+   60
   ]
  },
  "KL to Putrajaya": {
@@ -18,11 +18,11 @@
   "server_km": 33.9,
   "server_min": 47.0,
   "ratio": 1.05,
-  "bike_km": 33.7,
-  "bike_min": 49.8,
-  "lane_km": 0.3,
+  "bike_km": 33.8,
+  "bike_min": 47.8,
+  "lane_km": 2.7,
   "lane_speeds": [
-   25
+   60
   ]
  },
  "Raub to Kuala Lipis": {
@@ -43,10 +43,10 @@
   "server_min": 255.5,
   "ratio": 0.94,
   "bike_km": 353.2,
-  "bike_min": 252.3,
+  "bike_min": 251.5,
   "lane_km": 0.6,
   "lane_speeds": [
-   25
+   60
   ]
  },
  "George Town to Bayan Lepas": {
