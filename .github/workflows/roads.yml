@@ -34,7 +34,7 @@ jobs:
           jq 'del(.mjolnir.tile_extract, .mjolnir.traffic_extract) | .mjolnir.include_bicycle=false' c0.json > c.json
           valhalla_build_admins -c c.json map.osm.pbf > log.txt 2>&1 || tail -5 log.txt
           valhalla_build_tiles -c c.json map.osm.pbf >> log.txt 2>&1 || { tail -40 log.txt; exit 1; }
-      - run: python roads/pack.py /tmp/w/tiles /tmp/w/out "$(date -u +%F)" /tmp/w/info.json
+      - run: python roads/pack.py /tmp/w/tiles /tmp/w/out "$(date -u +%F-%H%M)" /tmp/w/info.json
       # A new release each time the map changes shape: phones that still read the old one keep working.
       - name: Publish the road map
         if: inputs.publish || contains(github.event.head_commit.message, '[publish roads]')
