@@ -1,4 +1,4 @@
-# Builds the road map ARAH uses to work out motorcycle routes on the phone. Publishes only when started with publish = true
+# Builds the road map ARAH uses to work out routes on the phone: car, motorcycle and walking. Publishes only when started with publish = true
 # or from a commit whose message contains [publish roads].
 name: Motorcycle road map
 on:
@@ -6,7 +6,7 @@ on:
     inputs:
       publish: { type: boolean, default: false }
   push:
-    branches: [claude/project-thread-hokxyu]
+    branches: [claude/project-thread-v5324u]
     paths: ["roads/*.py", ".github/workflows/roads.yml"]
 permissions:
   contents: write
@@ -29,14 +29,15 @@ jobs:
       - name: Build
         run: |
           cd /tmp/w
-          # Footpaths and cycle paths are left out: this map is for motorcycles, and it keeps the download small.
+          # Footpaths are in, for walking routes without internet. Cycle paths are left out to keep the download small.
           valhalla_build_config --mjolnir-tile-dir /tmp/w/tiles --mjolnir-admin /tmp/w/admins.sqlite > c0.json
-          jq 'del(.mjolnir.tile_extract, .mjolnir.traffic_extract) | .mjolnir.include_pedestrian=false | .mjolnir.include_bicycle=false' c0.json > c.json
+          jq 'del(.mjolnir.tile_extract, .mjolnir.traffic_extract) | .mjolnir.include_bicycle=false' c0.json > c.json
           valhalla_build_admins -c c.json map.osm.pbf > log.txt 2>&1 || tail -5 log.txt
           valhalla_build_tiles -c c.json map.osm.pbf >> log.txt 2>&1 || { tail -40 log.txt; exit 1; }
       - run: python roads/pack.py /tmp/w/tiles /tmp/w/out "$(date -u +%F)" /tmp/w/info.json
+      # A new release each time the map changes shape: phones that still read the old one keep working.
       - name: Publish the road map
         if: inputs.publish || contains(github.event.head_commit.message, '[publish roads]')
         run: |
-          gh release view roads >/dev/null 2>&1 || gh release create roads --prerelease --latest=false --target "$GITHUB_SHA" -t "Road map for motorcycle routes" -n "Data for the ARAH app, not something to install. Map data © OpenStreetMap contributors, ODbL."
-          gh release upload roads /tmp/w/out/roads.pack /tmp/w/out/roads.json --clobber
+          gh release view roads-2 >/dev/null 2>&1 || gh release create roads-2 --prerelease --latest=false --target "$GITHUB_SHA" -t "Road map for routes on the phone" -n "Data for the ARAH app, not something to install. Map data © OpenStreetMap contributors, ODbL."
+          gh release upload roads-2 /tmp/w/out/roads.pack /tmp/w/out/roads.json --clobber
