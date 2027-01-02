@@ -1,0 +1,56 @@
+# Builds the road map ARAH uses to work out motorcycle routes on the phone. Publishes only when started with publish = true
+# or from a commit whose message contains [publish roads].
+name: Motorcycle road map
+on:
+  workflow_dispatch:
+    inputs:
+      publish: { type: boolean, default: false }
+  push:
+    branches: [claude/project-thread-hokxyu]
+    paths: ["roads/*.py", ".github/workflows/roads.yml"]
+permissions:
+  contents: write
+concurrency: roads
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyvalhalla==3.9.3 osmium==4.4.0
+      - name: Malaysia map data
+        run: mkdir -p /tmp/w && curl -sSfL --retry 3 -o /tmp/w/src.osm.pbf https://download.geofabrik.de/asia/malaysia-singapore-brunei-latest.osm.pbf
+      - name: Prepare motorcycle lanes
+        run: |
+          python roads/lanes.py /tmp/w/src.osm.pbf /tmp/w/open.osm.pbf /tmp/w/open.json &
+          python roads/lanes.py /tmp/w/src.osm.pbf /tmp/w/closed.osm.pbf /tmp/w/closed.json close
+          wait
+      - name: Build
+        run: |
+          cd /tmp/w
+          for m in open closed; do
+            mkdir -p $m
+            valhalla_build_config --mjolnir-tile-dir /tmp/w/$m/tiles --mjolnir-admin /tmp/w/$m/admins.sqlite > $m/c0.json
+            jq 'del(.mjolnir.tile_extract, .mjolnir.traffic_extract)' $m/c0.json > $m/c.json
+            valhalla_build_admins -c $m/c.json $m.osm.pbf > $m/log.txt 2>&1 || tail -5 $m/log.txt
+            valhalla_build_tiles -c $m/c.json $m.osm.pbf >> $m/log.txt 2>&1 || { tail -40 $m/log.txt; exit 1; }
+          done
+          # The form a phone keeps: every piece still compressed.
+          mkdir -p closed_gz && cp -r closed/tiles closed_gz/tiles && find closed_gz/tiles -name '*.gph' -exec gzip -6 {} +
+          jq '.mjolnir.tile_dir="/tmp/w/closed_gz/tiles"' closed/c.json > closed_gz/c.json
+      - run: python roads/pack.py /tmp/w/closed/tiles /tmp/w/out "$(date -u +%F)"
+      - name: Check many trips
+        run: python roads/check.py /tmp/w roads/check.json
+      - name: Publish the road map
+        if: inputs.publish || contains(github.event.head_commit.message, '[publish roads]')
+        run: |
+          gh release view roads >/dev/null 2>&1 || gh release create roads --prerelease --latest=false --target "$GITHUB_SHA" -t "Road map for motorcycle routes" -n "Data for the ARAH app, not something to install. Map data © OpenStreetMap contributors, ODbL."
+          gh release upload roads /tmp/w/out/roads.pack /tmp/w/out/roads.json --clobber
+      - name: Keep the check result on this branch
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add roads/check.json && git commit -qm "Road map check results" && git push -q
